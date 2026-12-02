@@ -26,11 +26,11 @@
     "@dynatrace/strato-components-preview": "^3.4.1",
     "@dynatrace/strato-design-tokens": "^1.8.0",
     "@dynatrace/strato-icons": "^2.6.1",
-    "react": "^18.3.1",
+    "react": "^19.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
-    "@types/react": "^18.3.20",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^18.3.5",
     "dt-app": "^1.14.1",
     "eslint": "^9.39.5",
