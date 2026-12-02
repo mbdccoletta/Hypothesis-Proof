@@ -71,6 +71,7 @@ export const TYPES = {
   limit: { label: "Heading to a limit", tpl: "saturation", bonus: 2 },
   posture: { label: "Misconfiguration", tpl: "situation", bonus: 1 },
   returned: { label: "Back after an answer", tpl: "recurring", bonus: 3 },
+  slobudget: { label: "Burns SLO budget", tpl: "situation", bonus: 3 },
 };
 /** Types that last over the period (drawn as a track), the others are moments (shaded on the chart). */
 export const ONGOING = new Set(["radar", "security", "synthetic", "gap", "limit", "posture", "recurring", "new", "open", "critical", "shared", "daily", "worse", "pressure", "slowfix", "returned"]);

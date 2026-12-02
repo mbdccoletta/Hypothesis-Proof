@@ -12,7 +12,7 @@ import { DataTable, type DataTableColumnDef } from "@dynatrace/strato-components
 import { Select } from "@dynatrace/strato-components/forms";
 import { APP_TZ } from "./tz";
 import type { Ranked } from "./problems/rank.js";
-import { eventLabel, jointLabel, loadProblemRecord, type Subject } from "./data";
+import { cleanQuestion, eventLabel, jointLabel, loadProblemRecord, type Subject } from "./data";
 import { openApp, sendIntent } from "@dynatrace-sdk/navigation";
 import { askAssistAboutProblem } from "./assist";
 import { ContextModal, MAX_PROBLEMS, type Pick } from "./ContextModal";
@@ -66,7 +66,7 @@ const hourOf = (t: number) => Number(new Date(t).toLocaleString("en-US", { hour:
 const span = (a: number, b: number) => `${when(a)} – ${new Date(a).toLocaleDateString("en-US", { timeZone: TZ }) === new Date(b).toLocaleDateString("en-US", { timeZone: TZ }) ? hour(b) : when(b)}`;
 /** Why an area is listed, in plain words (one per detector). */
 const REASON: Record<string, string> = { wide: "several areas at once", spike: "above its Davis baseline", users: "1,000+ users", hotspot: "several problems at once", recurring: "keeps coming back",
-  new: "new in the last 24 h", open: "open for more than a day", critical: "critical, not investigated", outage: "outage", slo: "SLO hit", spreading: "spreading to other areas",
+  new: "new in the last 24 h", open: "open for more than a day", critical: "critical, not investigated", outage: "outage", slo: "SLO hit", slobudget: "burns SLO budget", spreading: "spreading to other areas",
   shared: "one entity hit by many problems", flapping: "opens and closes repeatedly", daily: "same time every day", worse: "getting worse", pressure: "resource pressure",
   slowfix: "slow to resolve", returned: "came back after an answer", radar: "warnings without a problem", network: "network failures", security: "exposed vulnerabilities",
   load: "unexpected high load", synthetic: "synthetic monitor failing", gap: "monitoring gap", change: "after a deployment", limit: "heading to a limit (Davis forecast)", posture: "misconfiguration (Security Posture)" };
@@ -176,7 +176,25 @@ export function Hotspots(props: {
   // situations worth an investigation, found in the data (bursts in one area, problems that keep coming back)
   const allSits = useMemo(() => situations(inPeriod, { olderOpen: fc.selected.filter((x) => x.problem && x.open && x.t < from), from, to, bucket, areaOf: (x) => areaOf(x, mode), devWins: devWins.map((d) => ({ area: d.area ?? "", from: d.from, to: d.to })), totalDev: totalAbove, answered, answers: props.answers.map((a) => ({ ids: a.ids, at: a.at })), hourOf }), [inPeriod, totalAbove, answered, props.answers, from, to, bucket, devWins]);
   // every situation is listed; each group shows its first 4 cards and can be expanded or collapsed
-  const sits = allSits;
+  // the customer's SLO below target: the areas that burn most of its error budget, each with the SLO in its question
+  const questionSupported = (() => { const m = /^(\d+)\.(\d+)/.exec(props.wfVersion ?? ""); return !!m && (Number(m[1]) > 4 || (Number(m[1]) === 4 && Number(m[2]) >= 23)); })();
+  const sloSits = useMemo<Situation[]>(() => {
+    if (!hist || !slo?.reconciled || slo.value == null || (slo.status !== "FAILURE" && slo.status !== "WARNING")) return [];
+    const f = Date.parse(slo.from), t = Date.parse(slo.to);
+    return slo.areas.filter((a) => a.cost >= 0.1).slice(0, 3).flatMap((a, i) => {
+      const xs = hist.incidents.filter((x) => x.problem && x.t >= f && x.t < t && areaOf(x, mode) === a.area);
+      const us = unitsOf(xs).sort((p, q) => (q.users - p.users) || (q.ents - p.ents) || (q.xs.length - p.xs.length));
+      if (!us.length) return [];
+      const top = us.slice(0, MAX_PROBLEMS), why = a.causes.map((c) => `${c.label.toLowerCase()} ${pct(c.cost)} pt`).join(", ");
+      const gap = a.causes[0]?.key === "pods_sli";
+      const q = !questionSupported ? undefined : cleanQuestion(`SLO ${slo.name} is at ${pct(slo.value!)} percent vs a ${slo.target} percent target (last ${slo.span}). ${a.area} costs ${pct(a.cost)} pt of it: ${why}. `
+        + (gap ? "Most is hours with no running pod while requests were served: check for a monitoring gap first. " : "")
+        + "Which problems cause this loss, and what to fix first to recover the error budget?");
+      return [{ id: `slo|${slo.id}|${a.area}`, n: i, type: "slobudget", label: "Burns SLO budget", tpl: "situation", area: a.area, title: `${slo.name} · −${pct(a.cost)} pt`,
+        from: f, to: t, why: [`${slo.name}: ${pct(slo.value!)}% of ${slo.target}%`, `${a.area} costs ${pct(a.cost)} pt`, why], items: xs, units: top, more: us.length - top.length,
+        users: Math.max(0, ...top.map((u) => u.users ?? 0)), ents: Math.max(0, ...top.map((u) => u.ents ?? 0)), open: top.filter((u) => u.open).length, score: 50 + a.cost, q } as Situation];
+    }); }, [hist, slo, mode, questionSupported]);
+  const sits = useMemo(() => [...allSits, ...sloSits], [allSits, sloSits]);
   // one row per area: the detectors only say why it is listed; problems in it are counted once
   type ARow = { key: string; name: string; sits: Situation[]; own: Situation[]; problems: Map<string, { name: string; open: boolean }>; users: number; ents: Set<string>; entMax: number; signals: number; needs: boolean; score: number };
   const areaRows = useMemo(() => { const m = new Map<string, ARow>();
@@ -238,11 +256,12 @@ export function Hotspots(props: {
   const K8S = (i: Incident) => !["SECURITY", "GAP", "SYNTHETIC", "CHANGE", "POSTURE"].includes(i.cat); // these carry a service or product name, not a Kubernetes namespace
   const nsOf = (sits2: Situation[], area: string) => sits2.some((x) => x.units.some((u) => K8S(u.latest) && u.latest.ns === area) || x.items.some((i) => K8S(i) && i.ns === area)) ? area : null;
   const fromSignals = (s: Situation) => s.units.length > 0 && s.units.every((u) => !u.latest.problem);
-  const sitLabel = (s: Situation) => { const { t } = tplFor(s); return fromSignals(s) ? eventLabel(s.units[0]?.latest.id ?? "") : jointLabel([...s.units.map((u) => u.latest.id), t.id], t.mode === "situation" ? "S" : "J"); };
+  const sitLabel = (s: Situation) => { if (s.q) return jointLabel([...s.units.map((u) => u.latest.id), s.q], "S"); const { t } = tplFor(s); return fromSignals(s) ? eventLabel(s.units[0]?.latest.id ?? "") : jointLabel([...s.units.map((u) => u.latest.id), t.id], t.mode === "situation" ? "S" : "J"); };
   const askSit = (s: Situation) => { if (!props.ready) return props.onSetupWorkflow(); const ids = s.units.map((u) => u.latest.id);
     if (s.type === "limit" && s.units[0]?.latest.ns) return openApp("dynatrace.kubernetes");
     if (isSec(s)) return openApp(APP[s.type]!.app);
     if (fromSignals(s)) { const label = eventLabel(ids[0]); keep(s, label, ids); return props.onInvestigate({ event: ids[0], label }); }
+    if (s.q) { const label = jointLabel([...ids, s.q], "S"); keep(s, label, ids); return props.onInvestigate({ problems: ids, label, mode: "situation", question: s.q }); }
     if (ids.length === 1) { keep(s, ids[0], ids); return props.onInvestigate(ids[0]); } const { t } = tplFor(s);
     const label = jointLabel([...ids, t.id], t.mode === "situation" ? "S" : "J"); keep(s, label, ids);
     props.onInvestigate({ problems: ids, label, ...(t.mode === "situation" ? { mode: "situation" as const } : {}), ...(t.focus ? { focus: t.focus } : {}) }); };
@@ -397,7 +416,7 @@ export function Hotspots(props: {
                   <div className="pc-muted hs__sitps">{PER_OCC.has(s.type) ? `Sends the latest ${s.units.length} occurrences` : [...s.units.reduce((m, u) => m.set(plain(u.name), (m.get(plain(u.name)) ?? 0) + 1), new Map<string, number>())].map(([nm, c]) => (c > 1 ? `${nm} ×${c}` : nm)).join(" · ")}{s.more ? ` · +${s.more} more` : ""}</div>
                   {isSec(s) ? <div className="hs__sitq pc-muted">{APP[s.type]!.say}</div>
                     : fromSignals(s) ? <div className="hs__sitq"><span className="pc-muted">Question · no problem was opened for these signals</span><br />{`What do these ${s.label.toLowerCase()} signals mean, what is causing them, and could they turn into a problem?`}</div>
-                    : <div className="hs__sitq"><span className="pc-muted">Question · {why}</span><br />{t.question(Math.max(1, s.units.length))}</div>}
+                    : <div className="hs__sitq"><span className="pc-muted">Question · {why}</span><br />{s.q ?? t.question(Math.max(1, s.units.length))}</div>}
                   {/* Strato: one main action, one secondary, the rest under "More actions"; verb-first, sentence case */}
                   <div className="hs__sitact">
                     {ans ? <Button size="condensed" variant="emphasized" color="primary" onClick={() => props.onOpenRun(ans.e8)}>Open investigation</Button>
@@ -501,6 +520,13 @@ function SloLine(p: { slos: SloView[]; slo: SloView; pick: (id: string) => void;
       {top.length ? <span>· most of it in {top.map((a, i) => <React.Fragment key={a.area}>{i ? ", " : ""}<b className="pc-num">{a.area.length > 32 ? `${a.area.slice(0, 31)}…` : a.area} {pct(a.cost)} pt</b></React.Fragment>)}</span> : null}
       {s.listed > s.services ? <Tooltip text={`The indicator gives no value for ${s.listed - s.services} of the ${s.listed} services it lists, so they do not count toward this SLO`}><span className="pc-tip">· counts {s.services} of {s.listed} services</span></Tooltip> : null}
     </div> : s.value != null && s.services ? <div className="hs__sloln pc-muted"><Tooltip text="The per-service split did not add up to the platform's value, so no area is charged"><span className="pc-tip">No area split for this SLO</span></Tooltip></div> : null}
+    {s.review ? <details className="hs__slorev"><summary className="pc-muted">How this SLO measures</summary><ul>
+      <li>Each service counts the same, whatever its traffic: the platform value is the plain mean of {s.services} services.</li>
+      {s.review.excluded ? <li>{s.review.excluded} of the {s.review.listed} services the indicator lists get no value, so they do not count.</li> : null}
+      {s.review.allOrNothing && s.review.slot ? <li>Each {s.review.slot} scores either 0 or 100: a single miss loses the whole {s.review.slot}.</li> : null}
+      {s.review.neverMissed.length ? <li>Never missed in the last {s.span}: {s.review.neverMissed.join(", ")}.</li> : null}
+      <li>Read from the customer's own SLO definition and its evaluation; nothing is changed.</li>
+    </ul></details> : null}
     {pod && pod.cost >= 0.01 ? <div className="hs__sloln hs__slonote">{pct(pod.cost)} pt are hours where Kubernetes reported no running pod while the service answered requests: check that its cluster is still monitored.</div> : null}
   </div>;
 }

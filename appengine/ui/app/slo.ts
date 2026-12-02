@@ -22,6 +22,18 @@ export type SloView = {
   areas: SloArea[]; causes: SloCause[]; services: number; listed: number; reconciled: boolean;
   /** Each service's mean SLI over the timeframe, when the split reconciles. */
   svc: { id: string; name: string; area: string; sli: number }[];
+  /** How the customer's SLO measures, read from its own indicator's results (facts, nothing invented). */
+  review: SloReview | null;
+};
+export type SloReview = {
+  /** The platform value equals the plain mean of the services: each service weighs the same, whatever its traffic. */
+  equalWeight: boolean;
+  /** Services the indicator lists but gives no value: they do not count. */
+  excluded: number; listed: number;
+  /** Every interval scored either 0 or 100: one miss loses the whole interval. */
+  allOrNothing: boolean; slot: string | null;
+  /** Parts of the indicator that never missed in the timeframe. */
+  neverMissed: string[];
 };
 
 const UNIT: Record<string, number> = { s: 1e3, m: 6e4, h: 36e5, d: 864e5, w: 6048e5 };
@@ -51,16 +63,17 @@ function partsOf(indicator: string): { body: string; parts: string[] } {
 function splitQuery(indicator: string) {
   const { body, parts } = partsOf(indicator);
   const ok = (p: string) => `coalesce(${p}[], 100) >= 100`, miss = (p: string) => `coalesce(${p}[], 100) < 100`;
+  const misses = parts.map((p, i) => `m${i} = arraySum(iCollectArray(if(${miss(p)}, 1, else: 0)))`);
   const losses = parts.map((p, i) => `l${i} = arraySum(iCollectArray(if(${[...parts.slice(0, i).map(ok), miss(p)].join(" and ")}, 100 - sli[], else: 0))) / arraySize(arrayRemoveNulls(sli))`);
   return { parts, query: `${body}
-| fieldsAdd s = arrayAvg(sli)${losses.length ? `, ${losses.join(", ")}` : ""}
+| fieldsAdd s = arrayAvg(sli), mid = arraySum(iCollectArray(if(sli[] > 0 and sli[] < 100, 1, else: 0)))${losses.length ? `, ${[...losses, ...misses].join(", ")}` : ""}
 | lookup [
   timeseries n = sum(dt.service.request.count), by: { dt.entity.service, k8s.namespace.name }
   | filter isNotNull(k8s.namespace.name)
   | fields dt.entity.service, ns = k8s.namespace.name
 ], sourceField: dt.entity.service, lookupField: dt.entity.service, fields: { ns }
 | fieldsAdd name = entityName(dt.entity.service)
-| fields id = dt.entity.service, name, ns, s${parts.map((_, i) => `, l${i}`).join("")}` };
+| fields id = dt.entity.service, name, ns, s, mid, interval${parts.map((_, i) => `, l${i}, m${i}`).join("")}` };
 }
 
 const addCauses = (into: Map<string, SloCause>, list: SloCause[]) => { for (const c of list) { const x = into.get(c.key) ?? { ...c, cost: 0 }; x.cost += c.cost; into.set(c.key, x); } };
@@ -70,7 +83,7 @@ async function viewOf(slo: any, now: number, segments: FilterSegment[]): Promise
   const c = slo.criteria?.[0] ?? {}, f = at(c.timeframeFrom, now), t = at(c.timeframeTo, now);
   const from = new Date(f).toISOString(), to = new Date(t).toISOString(), day = new Date(t - 864e5).toISOString();
   const base: SloView = { id: slo.id, name: slo.name, target: Number(c.target), warning: c.warning != null ? Number(c.warning) : null, from, to, span: spanOf(f, t),
-    value: null, budget: null, status: "ERROR", recent: null, areas: [], causes: [], services: 0, listed: 0, reconciled: false, svc: [] };
+    value: null, budget: null, status: "ERROR", recent: null, areas: [], causes: [], services: 0, listed: 0, reconciled: false, svc: [], review: null };
   const split = /dt\.entity\.service/.test(slo.customSli?.indicator ?? "") ? splitQuery(slo.customSli.indicator) : null;
   const [ev, last, rows] = await Promise.all([
     evaluate(slo.id, from, to, segments).catch((e) => ({ status: "ERROR", message: String(e?.message ?? e) })),
@@ -95,7 +108,10 @@ async function viewOf(slo: any, now: number, segments: FilterSegment[]): Promise
     addCauses(a.cm, causes); addCauses(all, causes); m.set(x.area, a);
   }
   const areas = [...m.values()].map(({ cm, ...a }) => ({ ...a, causes: sorted(cm) })).filter((a) => a.cost > 0).sort((a, b) => b.cost - a.cost);
-  return { ...v, services: n, listed: rows.length, reconciled: true, svc: svc.map(({ loss, ...x }) => x), areas, causes: split.parts.length ? sorted(all) : [] };
+  const ns = Number(val[0]?.interval ?? 0) / 1e6, unit = (v: number, w: string) => (v === 1 ? w : `${v} ${w}s`), slot = ns >= 864e5 ? unit(ns / 864e5, "day") : ns >= 36e5 ? unit(ns / 36e5, "hour") : ns >= 6e4 ? unit(ns / 6e4, "minute") : null;
+  const review: SloReview = { equalWeight: true, excluded: rows.length - n, listed: rows.length, allOrNothing: val.every((r) => Number(r.mid ?? 1) === 0), slot,
+    neverMissed: split.parts.filter((_, i) => !val.some((r) => Number(r[`m${i}`] ?? 0) > 0)).map((p) => PART[p] ?? p.replace(/_sli$/, "").replace(/_/g, " ")) };
+  return { ...v, services: n, listed: rows.length, reconciled: true, svc: svc.map(({ loss: _l, ...x }) => x), areas, causes: split.parts.length ? sorted(all) : [], review };
 }
 
 const cache = new Map<string, { at: number; p: Promise<SloView[]> }>();
