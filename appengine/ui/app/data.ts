@@ -39,7 +39,7 @@ export async function loadRuns(limit = 25): Promise<{ runs: Run[]; skipped: numb
       if (/triagem|verificação/i.test(String(r.pipeline ?? ""))) return null; // earlier Portuguese runs: kept in the environment, not shown while the app is English-only
       r.document_id = d.id;
       // the agent cites its evidence as [C11] or [F2] inside the cause text; people read the evidence by name elsewhere
-      if (typeof r.root_cause === "string") r.root_cause = r.root_cause.replace(/\s*\[(?:[CF]\d+(?:\s*,\s*)?)+\]/g, "").replace(/\s+([.,;])/g, "$1").trim();
+      if (typeof r.root_cause === "string") r.root_cause = r.root_cause.replace(/\s*\[(?:[CFH]\d+(?:\s*[–—-]\s*[CFH]?\d+)?(?:\s*[,;]\s*|\s+and\s+)?)+\]/g, "").replace(/\s+([.,;])/g, "$1").trim();
       localizeRunText(r);
       if (r.subject?.mode === "situation" && typeof r.problem_name === "string") r.problem_name = r.problem_name.replace(/^Joint investigation/, "Situation analysis");
       return r;
