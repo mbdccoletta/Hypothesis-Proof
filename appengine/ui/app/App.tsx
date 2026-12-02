@@ -18,7 +18,8 @@ import { ScopeBar } from "./ScopeBar";
 import { useInvestigations, MAX_RUNNING } from "./queue";
 import { taskLabel } from "./tasks";
 import { SCOPE_KEYS, scopeFromParams, scopeToParams, type Scope } from "./scope";
-import { subjectKey, type Subject } from "./data";
+import { subjectKey, rankedProblems, type Subject } from "./data";
+import { loadHistory } from "./incidents";
 import { loadProblems, loadRuns, progressOf, startInvestigation, type ProblemRow, type Progress, type Run } from "./data";
 import "./app.css";
 
@@ -132,6 +133,10 @@ export function App() {
     }
     catch (e: any) { showToast({ type: "critical", title: "Couldn't start the workflow", message: String(e?.body?.error?.message ?? e?.message ?? e) }); }
   };
+  // the Overview's problems and events do not depend on the investigations: start them with the documents, not after them
+  // (same queries and the same 5-minute caches the Overview reads, so the numbers are unchanged; they just arrive sooner)
+  useEffect(() => { if (view !== "overview" && view !== "problems") return;
+    rankedProblems(scope).catch(() => {}); loadHistory(scope).catch(() => {}); }, [scope, view]); // eslint-disable-line react-hooks/exhaustive-deps
   const nav = (p: string) => (e: React.MouseEvent) => { if (e.metaKey || e.ctrlKey || e.button !== 0) return; e.preventDefault(); navigate(p); };
 
   return (
