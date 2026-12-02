@@ -107,6 +107,8 @@ export function App() {
   const shown = runs ?? [];
   const pendingRef = useRef(pending); pendingRef.current = pending;
   const [flash, setFlash] = useState(0);
+  // what just happened to a request, shown in the Overview's "running" bar where the run is followed (a toast elsewhere)
+  const [notice, setNotice] = useState<{ text: string; at: number } | null>(null);
   const inv = useInvestigations(wf.status === "ready" ? wf.id : null, (id, problem) => {
     showToast({ type: "info", title: `Investigating ${problem}`, message: "Started from the queue. Follow it in Investigations." });
     if (!pendingRef.current) setPending({ id, problem, started: new Date().toISOString() });
@@ -126,9 +128,13 @@ export function App() {
     const problem = subjectKey(subject);
     try {
       const r = await inv.request(subject);
+      const onOverview = view === "overview" || view === "problems";
       if (r.started) { if (!pendingRef.current) setPending({ id: r.started, problem, started: new Date().toISOString() }); void inv.refresh(); setFlash(Date.now());
-        showToast({ type: "info", title: `Investigating ${problem}`, message: "Follow it in Investigations. It usually takes about 5 minutes." }); }
-      else if (r.queued) { setFlash(Date.now()); showToast({ type: "info", title: `${problem} added to the queue`, message: `Position ${r.queued}. It starts when one of the ${MAX_RUNNING} running investigations finishes.` }); }
+        if (onOverview) setNotice({ text: `Investigating ${problem}: follow it here, it usually takes about 5 minutes`, at: Date.now() });
+        else showToast({ type: "info", title: `Investigating ${problem}`, message: "Follow it in Investigations. It usually takes about 5 minutes." }); }
+      else if (r.queued) { setFlash(Date.now());
+        if (onOverview) setNotice({ text: `${problem} added to the queue, position ${r.queued}: it starts when one of the ${MAX_RUNNING} running investigations finishes`, at: Date.now() });
+        else showToast({ type: "info", title: `${problem} added to the queue`, message: `Position ${r.queued}. It starts when one of the ${MAX_RUNNING} running investigations finishes.` }); }
       else if (r.already) showToast({ type: "info", title: `${problem} is already ${r.already}` });
     }
     catch (e: any) { showToast({ type: "critical", title: "Couldn't start the workflow", message: String(e?.body?.error?.message ?? e?.message ?? e) }); }
@@ -191,7 +197,7 @@ export function App() {
         ) : runs === null ? (
           <Center>{loading ? <ProgressCircle aria-label="Loading investigations" /> : null}</Center>
         ) : (view === "overview" || view === "problems") && !example ? (
-          <OverviewPage problemsFilter={view === "problems" ? problemsFilter : undefined} scope={scope} toolbar={scopeBar} onScope={setScope} running={inv.running} queue={inv.queue} onDequeue={(p) => void inv.remove(p)} onCancel={async (id) => { try { await inv.cancel(id); } catch (e: any) { showToast({ type: "critical", title: "Couldn't cancel the investigation", message: String(e?.body?.error?.message ?? e?.message ?? e) }); } }} invError={inv.error} flash={flash} invStatus={invStatus} slotsFull={slotsFull} runs={runs ?? []} runsLoaded={runs !== null} wf={wf} pendingProblem={pending?.problem ?? null} onInvestigate={(id) => void investigate(id)}
+          <OverviewPage notice={notice} problemsFilter={view === "problems" ? problemsFilter : undefined} scope={scope} toolbar={scopeBar} onScope={setScope} running={inv.running} queue={inv.queue} onDequeue={(p) => void inv.remove(p)} onCancel={async (id) => { try { await inv.cancel(id); } catch (e: any) { showToast({ type: "critical", title: "Couldn't cancel the investigation", message: String(e?.body?.error?.message ?? e?.message ?? e) }); } }} invError={inv.error} flash={flash} invStatus={invStatus} slotsFull={slotsFull} runs={runs ?? []} runsLoaded={runs !== null} wf={wf} pendingProblem={pending?.problem ?? null} onInvestigate={(id) => void investigate(id)}
             onOpenRun={(e8, tab) => navigate(`e=${e8}${tab ? `&tab=${tab}` : ""}`)} onGo={navigate} onSetupWorkflow={() => setWfDialog(true)} />
         ) : view === "list" && !example ? (
           <div className="pc-page">

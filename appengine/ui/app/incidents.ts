@@ -1,5 +1,5 @@
 import { dql } from "./data";
-import { dqlTime, scopeKey, type Scope } from "./scope";
+import { dqlTime, resolveTime, scopeKey, type Scope } from "./scope";
 import { WEEK, floorTo } from "./baseline.js";
 
 /** Incidents for the behavior view: Davis problems by category, plus SLO events. Read from Dynatrace data only; nothing here is AI. */
@@ -16,12 +16,8 @@ const first = (v: unknown) => (Array.isArray(v) ? v[0] : v);
 const asCat = (c: string): Cat => (CATS.some((x) => x.id === c) ? (c as Cat) : "OTHER");
 
 /** Start of the period in ms, for "now()-7d" style and absolute times. */
-export function periodStart(scope: Scope): number {
-  const m = /^now\(\)\s*-\s*(\d+)\s*([mhdw])/.exec(scope.from.trim());
-  if (m) return Date.now() - Number(m[1]) * ({ m: 6e4, h: 36e5, d: 864e5, w: 6048e5 } as Record<string, number>)[m[2]];
-  const t = Date.parse(scope.from); return isNaN(t) ? Date.now() - WEEK : t;
-}
-export function periodEnd(scope: Scope): number { const t = Date.parse(scope.to); return /^now/.test(scope.to.trim()) || isNaN(t) ? Date.now() : t; }
+export function periodStart(scope: Scope): number { return resolveTime(scope.from); }
+export function periodEnd(scope: Scope): number { return Math.min(Date.now(), resolveTime(scope.to)); }
 
 export type History = { incidents: Incident[]; from: number; to: number; weeks: Set<number> };
 const cache = new Map<string, { at: number; p: Promise<History> }>();

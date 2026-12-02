@@ -171,24 +171,24 @@ export function ProblemsPage(props: { scope: Scope; toolbar?: React.ReactNode; i
   // two-line cells: what it is on top, the detail that qualifies it underneath. Fits without scrolling sideways.
   // the same columns, in the same order, as the Dynatrace Problems app; Severity and SRE Agent are this app's additions at the end
   const columns = useMemo<DataTableColumnDef<Row>[]>(() => [
-    { id: "id", header: "ID", accessor: (g: Row) => g.latest.id, width: 130, cell: ({ rowData }) => (
+    { id: "id", header: "ID", accessor: (g: Row) => g.latest.id, width: 112, cell: ({ rowData }) => (
       <span className={`dtp-id ${rowData.active ? "dtp-id--active" : ""}`}>{rowData.latest.id}</span>) },
-    { id: "name", header: "Name", accessor: (g: Row) => g.latest.name, width: "2fr", minWidth: 160, cell: ({ rowData }) => (
+    { id: "name", header: "Name", accessor: (g: Row) => g.latest.name, width: "2fr", minWidth: 150, cell: ({ rowData }) => (
       <div className="pb-c"><button className="pb-name dtp-name pc-ell" title={rowData.latest.name} onClick={(e) => { e.stopPropagation(); openRow(rowData); }}>{rowData.latest.name}</button>
         {rowData.why?.length ? <span className={`pb-why pc-ell ${rowData.viaDep ? "pb-why--dep" : ""}`} title={rowData.why.join(" · ")}>Matched: {rowData.why.join(" · ")}</span> : null}</div>) },
-    { id: "answer", header: "SRE Agent", accessor: (g: Row) => (g.trust ? ({ good: 3, warn: 2, bad: 1 } as any)[g.trust.level] ?? 0 : 0), width: 200, cell: ({ rowData }) => rowData.trust
+    { id: "answer", header: "SRE Agent", accessor: (g: Row) => (g.trust ? ({ good: 3, warn: 2, bad: 1 } as any)[g.trust.level] ?? 0 : 0), width: 176, cell: ({ rowData }) => rowData.trust
       ? <div className="pb-c"><Tooltip text={rowData.trust.reason}><span className={`pb-lvl pb-ans--${rowData.trust.level}`}><span aria-hidden className="pc-ico"><ConfIcon level={rowData.trust.level} /></span> {rowData.trust.word}</span></Tooltip>
         <span className="pb-sub">answered {ago(String(rowData.run?.created_at ?? rowData.latest.start))}</span></div>
       : <span className="pb-sub">Not investigated</span> },
-    { id: "status", header: "Status", accessor: (g: Row) => (g.active ? 0 : 1), width: 100, cell: ({ rowData }) => rowData.active
+    { id: "status", header: "Status", accessor: (g: Row) => (g.active ? 0 : 1), width: 84, cell: ({ rowData }) => rowData.active
       ? <Chip size="condensed" color="critical"><CriticalIcon /> Active</Chip> : <Chip size="condensed">Closed</Chip> },
-    { id: "category", header: "Category", accessor: (g: Row) => g.category, width: 150, cell: ({ rowData }) => <span className="dtp-cat pc-ell"><CatIcon c={rowData.severity} /> {rowData.category}</span> },
-    { id: "entities", header: "Affected entities", accessor: (g: Row) => affectedOf(g)[0]?.name ?? "", width: "2fr", minWidth: 180, cell: ({ rowData }) => {
+    { id: "category", header: "Category", accessor: (g: Row) => g.category, width: 132, cell: ({ rowData }) => <span className="dtp-cat pc-ell"><CatIcon c={rowData.severity} /> {rowData.category}</span> },
+    { id: "entities", header: "Affected entities", accessor: (g: Row) => affectedOf(g)[0]?.name ?? "", width: "2fr", minWidth: 150, cell: ({ rowData }) => {
       const a = affectedOf(rowData); if (!a.length) return <span />;
       return <span className="dtp-ents" title={affectedText(a)}><EntChip name={a[0].name} type={a[0].types[0]} />{a.length > 1 ? <span className="dtp-more">+ {a.length - 1}</span> : null}</span>; } },
-    { id: "started", header: "Started", accessor: (g: Row) => Date.parse(g.latest.start), width: 140, cell: ({ rowData }) => <span>{fmtStart(rowData.latest.start)}</span> },
-    { id: "duration", header: "Duration", accessor: (g: Row) => durMs(g), width: 100, alignment: "right", cell: ({ rowData }) => <span>{fmtDur(durMs(rowData))}</span> },
-    { id: "severity", header: "Severity", accessor: (g: Row) => g.effNum, width: 150, cell: ({ rowData }) => {
+    { id: "started", header: "Started", accessor: (g: Row) => Date.parse(g.latest.start), width: 122, cell: ({ rowData }) => <span>{fmtStart(rowData.latest.start)}</span> },
+    { id: "duration", header: "Duration", accessor: (g: Row) => durMs(g), width: 90, alignment: "right", cell: ({ rowData }) => <span>{fmtDur(durMs(rowData))}</span> },
+    { id: "severity", header: "Severity", accessor: (g: Row) => g.effNum, width: 130, cell: ({ rowData }) => {
       const l = LEVEL[rowData.eff] ?? LEVEL["Not set"], re = rowData.re;
       return <div className="pb-c" title={re ? `Dynatrace: ${re.from}. After the SRE Agent analysis: ${re.to}. ${re.why} (${sealOf(re).toLowerCase()})` : l.say}>
         <span className={`pb-lvl pb-lvl--${l.cls}`}><span aria-hidden className="pc-ico"><SevIcon shape={l.shape as any} /></span> {rowData.eff}</span>

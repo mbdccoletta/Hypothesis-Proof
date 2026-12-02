@@ -31,7 +31,7 @@ const Chip = ({ kind, children, title }: { kind: string; children: React.ReactNo
 
 /** Landing page: what needs attention, what the SRE Agent already answered, and whether those answers can be trusted. */
 export function OverviewPage(props: {
-  scope: Scope; toolbar?: React.ReactNode; onScope: (s: Scope) => void; runs: Run[]; runsLoaded: boolean; wf: WorkflowState; pendingProblem: string | null; running: RunningInv[]; queue: QueuedInv[]; onDequeue: (problem: string) => void; onCancel: (id: string) => Promise<void>; invError?: string | null; flash?: number; invStatus: (problem: string) => "running" | "queued" | null; slotsFull: boolean;
+  notice?: { text: string; at: number } | null; scope: Scope; toolbar?: React.ReactNode; onScope: (s: Scope) => void; runs: Run[]; runsLoaded: boolean; wf: WorkflowState; pendingProblem: string | null; running: RunningInv[]; queue: QueuedInv[]; onDequeue: (problem: string) => void; onCancel: (id: string) => Promise<void>; invError?: string | null; flash?: number; invStatus: (problem: string) => "running" | "queued" | null; slotsFull: boolean;
   onInvestigate: (s: Subject) => void; onOpenRun: (e8: string, tab?: string) => void; onGo: (params: string) => void; onSetupWorkflow: () => void; problemsFilter?: string;
 }) {
   const [win, setWin] = useState<{ from: number; to: number } | null>(() => { const m = /^(\d+)-(\d+)$/.exec(new URLSearchParams(window.location.search).get("w") ?? ""); return m ? { from: +m[1], to: +m[2] } : null; });
@@ -91,10 +91,10 @@ export function OverviewPage(props: {
           </MessageContainer> : <Paragraph className="ov__lead">{lead}</Paragraph>}
       </div>
 
-      {props.running.length || props.queue.length ? (
+      {props.running.length || props.queue.length || (props.notice && Date.now() - props.notice.at < 120000) ? (
         <div key={props.flash ?? 0} className={`ov__livebar ${props.flash ? "ov__live--flash" : ""}`} ref={liveRef as any} aria-live="polite">
           <ProgressCircle size="small" aria-label="Investigations running" /><b className="pc-num">{props.running.length}</b> investigation{props.running.length === 1 ? "" : "s"} running{props.queue.length ? <> · <b className="pc-num">{props.queue.length}</b> queued</> : null}
-          <span className="pc-muted">· usually about 5 minutes</span>
+          {props.notice && Date.now() - props.notice.at < 120000 ? <span className="ov__notice">{props.notice.text}</span> : <span className="pc-muted">· usually about 5 minutes</span>}
           <span className="pc-grow" />
           <Button size="condensed" variant="emphasized" onClick={() => props.onGo("view=investigations")}>Open Investigations</Button>
         </div>) : null}
