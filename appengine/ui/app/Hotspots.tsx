@@ -26,6 +26,7 @@ import { TEMPLATES } from "./contextTemplates";
 import { saveOrigin } from "./origins";
 import { DAVIS_DEFAULT_TOLERANCE, problemSeriesQuery, seasonalBaseline, stateOf, type DResult } from "./davisBaseline";
 import { CONF_COLOR } from "./confidence";
+import { causeText, chosen, loadSlos, pct, pickSlo, SLO_WORD, type SloView } from "./slo";
 
 /** Impact from Dynatrace data: users affected and entities affected count the same way (either one reaches a level). */
 const LEVEL = {
@@ -112,6 +113,12 @@ export function Hotspots(props: {
   const [total, setTotal] = useState<DResult | null>(null);
   const [split, setSplit] = useState<DResult | null>(null);
   const [dErr, setDErr] = useState<string | null>(null);
+  // SLOs as the platform evaluates them, and what each area costs of the chosen one
+  const [slos, setSlos] = useState<SloView[] | null>(null), [sloId, setSloId] = useState<string>(() => new URLSearchParams(window.location.search).get("slo") ?? "");
+  const segKey = JSON.stringify(props.scope.segments ?? []);
+  useEffect(() => { let on = true; setSlos(null); loadSlos(props.scope.segments ?? []).then((v) => on && setSlos(v), () => on && setSlos([])); return () => { on = false; }; }, [segKey]);
+  const slo = slos ? chosen(slos, sloId || undefined) : null;
+  const sloCost = useMemo(() => new Map((slo?.areas ?? []).map((a) => [a.area, a])), [slo]);
   const sk = JSON.stringify([props.scope.from, props.scope.to, props.scope.segments]);
   useEffect(() => { let on = true; setHist(null); setErr(null); setWin(null);
     loadHistory(props.scope).then((h) => on && setHist(h), (e) => on && setErr(String(e?.message ?? e)));
@@ -184,9 +191,9 @@ export function Hotspots(props: {
   const [showAll, setShowAll] = useState(false), [showReview, setShowReview] = useState(false);
   // order of the area list: the detectors' impact score by default (users, entities, open problems, Davis deviation, type)
   const entsOf = (r: { ents: Set<string>; entMax: number }) => Math.max(r.ents.size, r.entMax);
-  type AreaSort = "impact" | "spike" | "spreading" | "recurring" | "recent" | "users" | "ents" | "open" | "new" | "name";
-  const AREA_SORTS: [AreaSort, string][] = [["impact", "Highest impact first"], ["spike", "Above Davis baseline first"], ["spreading", "Spreading first"], ["recurring", "Recurring first"], ["recent", "Most recent first"], ["users", "Most users affected"], ["ents", "Most entities affected"], ["open", "Most open problems"], ["new", "Not investigated first"], ["name", "Name A–Z"]];
-  const [areaSort, setAreaSort] = useState<AreaSort>(() => (AREA_SORTS.find(([k]) => k === new URLSearchParams(window.location.search).get("as"))?.[0] ?? "impact"));
+  type AreaSort = "impact" | "slo" | "spike" | "spreading" | "recurring" | "recent" | "users" | "ents" | "open" | "new" | "name";
+  const AREA_SORTS: [AreaSort, string][] = [["impact", "Highest impact first"], ...(slo?.reconciled ? [["slo", "Most SLO budget burned"] as [AreaSort, string]] : []), ["spike", "Above Davis baseline first"], ["spreading", "Spreading first"], ["recurring", "Recurring first"], ["recent", "Most recent first"], ["users", "Most users affected"], ["ents", "Most entities affected"], ["open", "Most open problems"], ["new", "Not investigated first"], ["name", "Name A–Z"]];
+  const [areaSort, setAreaSort] = useState<AreaSort>(() => { const q = new URLSearchParams(window.location.search).get("as"); return q === "slo" ? "slo" : (AREA_SORTS.find(([k]) => k === q)?.[0] ?? "impact"); });
   useEffect(() => { const u = new URLSearchParams(window.location.search); if (areaSort !== "impact") u.set("as", areaSort); else u.delete("as");
     const q = u.toString(); if (q !== window.location.search.replace(/^\?/, "")) window.history.replaceState(window.history.state, "", `${window.location.pathname}${q ? `?${q}` : ""}`); }, [areaSort]);
   const TOP = 5;
@@ -338,6 +345,7 @@ export function Hotspots(props: {
                 : areaSort === "open" ? openOf(b) - openOf(a) || b.score - a.score
                 : areaSort === "new" ? Number(asked(a)) - Number(asked(b)) || b.score - a.score
                 : areaSort === "name" ? a.name.localeCompare(b.name)
+                : areaSort === "slo" ? (sloCost.get(b.key)?.cost ?? 0) - (sloCost.get(a.key)?.cost ?? 0) || b.score - a.score
                 : TIER[tierOf(b.users, entsOf(b))] - TIER[tierOf(a.users, entsOf(a))] || entsOf(b) - entsOf(a) || b.users - a.users || openOf(b) - openOf(a) || b.score - a.score;
               const need = areaRows.filter((r) => r.needs).sort(order), review = areaRows.filter((r) => !r.needs).sort(order);
               const row = (r: ARow) => { const prim = [...(r.own.length ? r.own : r.sits)].sort((a, b) => b.score - a.score)[0];
@@ -352,6 +360,7 @@ export function Hotspots(props: {
                     <span className="hs__rowwhy pc-muted">{reasons.join(" · ")}</span>
                   </button>
                   <span className="hs__rowimp pc-num">{r.users ? <span>{r.users.toLocaleString("en-US")} users</span> : null}{entsOf(r) ? <span className="hs__rowents">{entsOf(r).toLocaleString("en-US")} {entsOf(r) === 1 ? "entity" : "entities"}</span> : null}{open ? <span className="hs__rowopen">{open} open</span> : null}
+                    {sloCost.get(r.key) ? <Tooltip text={`${slo!.name}: ${sloCost.get(r.key)!.services} service${sloCost.get(r.key)!.services === 1 ? "" : "s"} here; lowest ${sloCost.get(r.key)!.worst.name} at ${pct(sloCost.get(r.key)!.worst.sli)}%.${sloCost.get(r.key)!.causes.length ? ` Why: ${causeText(sloCost.get(r.key)!.causes)}.` : ""} Without this area's loss the SLO would read ${pct(Math.min(100, slo!.value! + sloCost.get(r.key)!.cost))}%.`}><span className="hs__rowslo">SLO −{pct(sloCost.get(r.key)!.cost)} pt</span></Tooltip> : null}
                     {!r.needs ? <span>{String(prim.why[0] ?? "").replace(/ without a problem$/, "")}</span> : null}</span>
                   <span className="hs__rowst">{ans && ans.level !== "bad" ? <Chip size="condensed" color={ans.level === "good" ? "success" : "primary"}><Chip.Prefix><ConfIcon level={ans.level} /></Chip.Prefix>{ans.level === "good" ? "Confirmed" : "Partly"}</Chip> : null}</span>
                   <span className="hs__rowact">{ans ? <Button size="condensed" onClick={() => props.onOpenRun(ans.e8)}>Open investigation</Button>
@@ -359,6 +368,7 @@ export function Hotspots(props: {
                     : <Button size="condensed" variant="emphasized" color="primary" disabled={!!st} onClick={() => askSit(prim)}>{st === "running" ? "Running…" : st === "queued" ? "Queued" : props.slotsFull ? "Add to queue" : "Ask the SRE Agent"}</Button>}</span>
                 </div>; };
               return <div className="hs__rows">
+                {slo ? <SloLine slos={slos!} slo={slo} pick={(id) => { setSloId(id); pickSlo(id); const u = new URLSearchParams(window.location.search); u.set("slo", id); window.history.replaceState(window.history.state, "", `${window.location.pathname}?${u}`); }} sortBy={() => setAreaSort("slo")} /> : null}
                 <div className="hs__rowshd"><b>Needs attention</b><span className="pc-num pc-muted">{need.length}</span><span className="pc-muted">· areas with problems</span></div>
                 {need.length ? (showAll ? need : need.slice(0, TOP)).map(row) : <Paragraph className="pc-muted">No area with problems in this period.</Paragraph>}
                 {need.length > TOP ? <div className="hs__grpmore"><Button size="condensed" onClick={() => setShowAll((v) => !v)}>{showAll ? "Show the top 5 only" : `Show all ${need.length}`}</Button></div> : null}
@@ -422,8 +432,8 @@ export function Hotspots(props: {
             {actDots.length ? <XYChart.DotSeries name={`${actS?.label} · a problem starts`} color={actC} shape="diamond" data={actDots} xAxisId="x" yAxisId="y" x0Accessor="x" y0Accessor="y" actions={dotActions} /> : null}
             {selDots.length ? <XYChart.DotSeries name={`Selected problems · ${sel.size}`} color={SEL_COLOR} shape="square" data={selDots} xAxisId="x" yAxisId="y" x0Accessor="x" y0Accessor="y" actions={dotActions} /> : null}
             <XYChart.Select actions={selectionActions} />
-            {props.answers.length ? <XYChart.Annotations xAxisId="x" data={[...props.answers.filter((a) => a.at >= from && a.at < to + 864e5).map((a) => ({ id: `ans|${a.e8}`, start: new Date(a.at), end: new Date(a.at + bucket / 3), track: "Answers", title: "", description: `SRE Agent · ${a.word} · ${a.title}`, color: TRUST_COLOR[a.level] }))]}
-              annotationsActions={(d) => { const id = String(d?.id ?? "");
+            {props.answers.length ? <XYChart.Annotations xAxisId="x" data={[...props.answers.filter((a) => a.at >= from && a.at < to + 864e5).map((a) => ({ id: `ans|${a.e8}`, start: new Date(a.at), end: new Date(a.at + bucket / 3), track: "Answers", ref: `ans|${a.e8}`, title: "", description: `SRE Agent answer · ${a.word} · ${a.title}`, color: TRUST_COLOR[a.level] }))]}
+              annotationsActions={(d) => { const id = String((d as any)?.ref ?? d?.id ?? ""); // the chart drops a marker's id before calling this, so it travels as ref
                 if (id.startsWith("ans|")) return <ChartSeriesAction>
                   <ChartSeriesAction.Item onSelect={() => props.onOpenRun(id.slice(4))}>Open the investigation</ChartSeriesAction.Item>
                   <ChartSeriesAction.Item onSelect={() => props.onOpenRun(id.slice(4), "reasoning")}>Open the reasoning</ChartSeriesAction.Item>
@@ -468,4 +478,29 @@ function Opt({ label, n, share }: { label: string; n: number; share?: number }) 
     {share != null ? <span className="hs__optbar"><ProgressBar density="condensed" value={Math.max(2, Math.round(share * 100))} aria-label={`${label} share`} /></span> : null}
     <span className="hs__optn pc-num">{n ? n.toLocaleString("en-US") : "0"}{share != null && n ? ` · ${Math.round(share * 100)}%` : ""}</span>
   </span>;
+}
+
+const SLO_HEALTH = { SUCCESS: "success", WARNING: "warning", FAILURE: "critical", ERROR: "neutral" } as const;
+/** One line per SLO: the platform's value, target and error budget, and the areas that cost it most. */
+function SloLine(p: { slos: SloView[]; slo: SloView; pick: (id: string) => void; sortBy: () => void }) {
+  const s = p.slo, top = s.areas.slice(0, 3), pod = s.causes.find((c) => c.key === "pods_sli");
+  return <div className="hs__slo">
+    <div className="hs__sloln">
+      <span className="pc-muted">SLO</span>
+      {p.slos.length > 1 ? <Select value={s.id} onChange={(v) => v && p.pick(String(v))} aria-label="SLO"><Select.Trigger width="260px" /><Select.Content width="max-content">
+        {p.slos.map((x) => <Select.Option key={x.id} value={x.id}>{x.name}</Select.Option>)}</Select.Content></Select> : <b>{s.name}</b>}
+      <Chip size="condensed" color={SLO_HEALTH[s.status]}>{SLO_WORD[s.status]}</Chip>
+      {s.value != null ? <span className="pc-num"><b>{pct(s.value)}%</b> of {s.target}% target · error budget {s.budget != null ? `${s.budget < 0 ? "−" : ""}${pct(Math.abs(s.budget))} pt` : "—"} · last {s.span}
+        {s.recent ? <> · last 24 h <b>{pct(s.recent.value)}%</b> <span className="pc-muted">{s.recent.value > s.value ? "↑ better than the period" : s.recent.value < s.value ? "↓ worse than the period" : "same as the period"}</span></> : null}</span>
+        : <span className="pc-muted">{s.message ?? "The platform could not evaluate it"}</span>}
+      {s.reconciled && top.length ? <Button size="condensed" onClick={p.sortBy}>Sort by SLO budget</Button> : null}
+    </div>
+    {s.reconciled ? <div className="hs__sloln pc-muted">
+      {s.causes.length ? <Tooltip text="Each lost point is charged to the first part of the SLO's indicator that missed, in the SLO's own order. The parts add up to the loss."><span className="pc-tip">Why it is lost</span></Tooltip> : null}
+      {s.causes.length ? <span className="pc-num">{s.causes.map((c, i) => <React.Fragment key={c.key}>{i ? " · " : ""}{c.label} <b>{pct(c.cost)} pt</b></React.Fragment>)}</span> : null}
+      {top.length ? <span>· most of it in {top.map((a, i) => <React.Fragment key={a.area}>{i ? ", " : ""}<b className="pc-num">{a.area.length > 32 ? `${a.area.slice(0, 31)}…` : a.area} {pct(a.cost)} pt</b></React.Fragment>)}</span> : null}
+      {s.listed > s.services ? <Tooltip text={`The indicator gives no value for ${s.listed - s.services} of the ${s.listed} services it lists, so they do not count toward this SLO`}><span className="pc-tip">· counts {s.services} of {s.listed} services</span></Tooltip> : null}
+    </div> : s.value != null && s.services ? <div className="hs__sloln pc-muted"><Tooltip text="The per-service split did not add up to the platform's value, so no area is charged"><span className="pc-tip">No area split for this SLO</span></Tooltip></div> : null}
+    {pod && pod.cost >= 0.01 ? <div className="hs__sloln hs__slonote">{pct(pod.cost)} pt are hours where Kubernetes reported no running pod while the service answered requests: check that its cluster is still monitored.</div> : null}
+  </div>;
 }

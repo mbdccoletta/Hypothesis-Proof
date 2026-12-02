@@ -510,3 +510,37 @@ html, body, #root { height: 100%; margin: 0; }
 .hs__rowents{color:var(--dt-colors-text-neutral-subdued,#9aa)}
 .fd__fixst{margin-left:8px;display:inline-flex;vertical-align:middle}
 .fd__more2{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+/* data-heavy pages use the full width (Dynatrace layout guidance); tighter vertical rhythm so less scrolling */
+.ov { max-width: none; padding: 20px 24px 32px; gap: 14px; }
+.pc-page { padding: 18px 24px 32px; gap: 12px; }
+.ov__notice{font-weight:600;color:var(--dt-colors-text-primary-default,#7aa7ff)}
+/* one scrollbar: the page itself never scrolls; only the content area does (padding counted inside its height) */
+html, body { height: 100%; overflow: hidden; }
+.pc-app { height: 100vh; min-height: 0; }
+.pc-main { min-height: 0; overflow: hidden; }
+.ov, .pc-page { box-sizing: border-box; }
+/* first screen shows the chart: beside the area list on wide screens (sticky while the list scrolls), above it on narrow ones */
+@media (min-width: 1280px){
+  .hs__body{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
+  .hs__body > .hs__left{position:sticky;top:0;z-index:1;background:inherit}
+}
+@media (max-width: 1279px){
+  .hs__body > .hs__left{order:-1}
+}
+@media (min-width: 1280px){
+  /* beside the chart the list is narrower: fixed side columns shrink to their content, the text gets the rest */
+  .hs__body .hs__row{grid-template-columns:minmax(0,1fr) auto auto auto;gap:10px}
+}
+.hs__anntip{display:flex;flex-direction:column;gap:6px;max-width:360px;padding:2px}
+.hs__anntipi{display:grid;grid-template-columns:10px minmax(0,1fr);gap:8px;align-items:start;font-size:var(--dt-typography-text-small-default-size,12px);line-height:1.35}
+.hs__anntipi>i{width:8px;height:8px;border-radius:50%;margin-top:4px}
+.hs__anntipact{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.hs__anntiphint{font-size:11px}
+
+/* SLO line and per-area SLO cost */
+.hs__slo { display: flex; flex-direction: column; gap: 4px; padding: 6px 0 10px; border-bottom: 1px solid var(--dt-colors-border-neutral-default, #2c2f3f); margin-bottom: 6px; font-size: 13px; }
+.hs__rowslo { font-family: var(--dt-typography-code-base-default-family, "Roboto Mono", monospace); font-variant-numeric: tabular-nums; color: var(--dt-colors-text-critical-default, #f5636f); }
+.hs__sloln { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hs__slodn { color: var(--dt-colors-text-critical-default, #f5636f); }
+.hs__sloup { color: var(--dt-colors-text-success-default, #2ab06f); }
+.hs__slonote { color: var(--dt-colors-text-warning-default, #e8a33d); }

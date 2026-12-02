@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { QuestionView, type QuestionData } from "./QuestionView";
 import { InvHeader, type HeadData } from "./InvNav";
 import { StratoHydrate } from "./StratoHydrate";
+import { DetailModal } from "./DetailModal";
 import { AnswerView, type AnswerData } from "./AnswerView";
 import { sendIntent } from "@dynatrace-sdk/navigation";
 import { mountProofChain } from "./proofchain.js";
@@ -16,6 +17,7 @@ import type { WorkflowState } from "../workflow/workflow";
 import { loadOrigins } from "../origins";
 import { APP_TZ } from "../tz";
 import { TYPES } from "../situations.js";
+import { sloImpact } from "../slo";
 
 export type ProofHandle = { help: () => void } | null;
 
@@ -67,11 +69,12 @@ export function ProofView(props: {
       renderAnswer: (el: HTMLElement | null, a?: AnswerData) => setAns(el && a ? { el, a } : null),
       renderHeader: (el: HTMLElement | null, h?: HeadData) => setNav(el && h ? { el, h } : null),
       renderQuestion: (el: HTMLElement | null, q?: QuestionData) => setQuestion(el && q ? { el, q } : null),
+      sloImpact: (run: any) => sloImpact(coveredBy(run)),
       origin: async (run: any) => { const o = (await loadOrigins())[String(run.problem)]; if (!o) return null;
         return { kind: (TYPES as Record<string, { label: string }>)[o.type]?.label ?? o.label ?? "Situation", label: o.label, title: o.title, from: o.from, to: o.to, ids: o.ids }; },
     });
     props.handle.current = m;
     return () => { props.handle.current = null; setQuestion(null); setNav(null); setAns(null); m.destroy(); };
   }, [props.runs, props.params]);
-  return <><div className="pc-root" ref={host} /><StratoHydrate root={root} />{ans && ans.el.isConnected ? createPortal(<AnswerView a={ans.a} />, ans.el) : null}{nav && nav.el.isConnected ? createPortal(<InvHeader h={nav.h} />, nav.el) : null}{question && question.el.isConnected ? createPortal(<QuestionView q={question.q} />, question.el) : null}</>;
+  return <><div className="pc-root" ref={host} /><StratoHydrate root={root} /><DetailModal root={root} />{ans && ans.el.isConnected ? createPortal(<AnswerView a={ans.a} />, ans.el) : null}{nav && nav.el.isConnected ? createPortal(<InvHeader h={nav.h} />, nav.el) : null}{question && question.el.isConnected ? createPortal(<QuestionView q={question.q} />, question.el) : null}</>;
 }

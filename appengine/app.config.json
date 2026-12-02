@@ -2,7 +2,7 @@
   "environmentUrl": "https://<your-environment-id>.apps.dynatrace.com",
   "app": {
     "name": "Hypothesis Proof",
-    "version": "0.59.6",
+    "version": "0.59.16",
     "description": "Visual reasoning of SRE Agent and Assist analyses, with proof per step",
     "icon": "./assets/icon.svg",
     "id": "my.reasoning.canvas",
@@ -78,6 +78,10 @@
       {
         "name": "storage:security.events:read",
         "comment": "Open critical and high vulnerabilities, shown as Security situations on the Overview"
+      },
+      {
+        "name": "slo:slos:read",
+        "comment": "Read SLOs and their platform evaluation, to rank areas by the error budget they burn"
       }
     ]
   }

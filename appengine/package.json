@@ -20,6 +20,7 @@
     "@dynatrace-sdk/client-davis-copilot": "^2.1.1",
     "@dynatrace-sdk/client-document": "^1.30.0",
     "@dynatrace-sdk/client-query": "^1.27.0",
+    "@dynatrace-sdk/client-service-level-objectives": "^1.1.1",
     "@dynatrace-sdk/navigation": "^2.2.0",
     "@dynatrace-sdk/react-hooks": "^1.14.2",
     "@dynatrace/strato-components": "^3.15.1",
