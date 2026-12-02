@@ -88,6 +88,24 @@ function scopeOff(c) {
   const seen = c.verification?.entities || []; if (!named.size || !seen.length) return null;
   const other = seen.filter((x) => !named.has(x)); return other.length ? { named: [...named], other } : null;
 }
+// verify_final re-checks every claim; a claim it already checked in verify_all, unchanged and with a fixed window that had
+// already closed, gives the same records, so its check is reused instead of scanning the same data again
+const claimKey = (c) => JSON.stringify([String(c.evidence_dql || "").trim(), c.criterion ?? null, c.timeframe ?? null, c.verdict ?? null, c.type ?? null, c.effect_onset ?? null, c.cause_time ?? null]);
+const fixedWindow = (q) => /from\s*:\s*"[^"]+"/.test(q) && /to\s*:\s*"[^"]+"/.test(q) && !/now\s*\(/i.test(q);
+function priorChecks(verified) {
+  const m = new Map();
+  for (const v of verified || []) { const q = String(v.evidence_dql || "");
+    // a check that hit the scan limit read only part of the data, and another run can read a different part: run it again
+    const capped = Number(v.verification.scanned_bytes ?? 0) >= SCAN_LIMIT_GB * 1e9;
+    if (!v.verification || capped || !fixedWindow(q) || (v.checks || []).some((k) => k.rule === "DQL_WINDOW_CLOSED" && k.result === "FAIL")) continue;
+    m.set(claimKey(v), v); }
+  return m;
+}
+async function verifyOrReuse(c, prior) {
+  const old = prior?.get(claimKey(c));
+  if (!old) return verifyClaim(c);
+  return { ...c, verification: old.verification, checks: old.checks, reused_from: "verify_all" };
+}
 async function verifyClaim(c) {
   const q = (c.evidence_dql || "").trim(); const checks = []; let v;
   if (!q || q.toLowerCase() === "none") v = { state: "NO_EVIDENCE" };
