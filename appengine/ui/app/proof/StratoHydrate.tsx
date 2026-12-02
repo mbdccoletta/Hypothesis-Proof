@@ -5,7 +5,7 @@ import { Accordion, Chip } from "@dynatrace/strato-components/content";
 import { Checkbox } from "@dynatrace/strato-components/forms";
 import { Link } from "@dynatrace/strato-components/typography";
 import { Tooltip } from "@dynatrace/strato-components/overlays";
-import { CheckmarkIcon, ChevronRightIcon, CircleIcon, ColumnsIcon, CriticalIcon, FitContentIcon, ListIcon, MinusIcon, PendingIcon, PlusIcon, SuccessIcon, WarningIcon, XmarkIcon } from "@dynatrace/strato-icons";
+import { CheckmarkIcon, ChevronRightIcon, CircleIcon, ColumnsIcon, CriticalIcon, FitContentIcon, ListIcon, MaximizeIcon, MinimizeIcon, MinusIcon, PlayIcon, StopIcon, PendingIcon, PlusIcon, SuccessIcon, WarningIcon, XmarkIcon } from "@dynatrace/strato-icons";
 
 /**
  * The canvas writes its tab bodies as HTML. This draws the Strato component for each of its controls
@@ -20,7 +20,7 @@ const SEL: [string, Kind][] = [
   ["span.st", "chip"], ["span.pill", "chip"], ["span.r-pill", "chip"], [".selbadge", "chip"], ["span.src", "chip"],
   ["input[type=checkbox]", "check"], ["details", "details"],
 ];
-const ICONS: Record<string, React.ReactNode> = { "+": <PlusIcon />, "−": <MinusIcon />, "⤢": <FitContentIcon />, "✕": <XmarkIcon />, "⫼": <ColumnsIcon />, "☰": <ListIcon /> };
+const ICONS: Record<string, React.ReactNode> = { "+": <PlusIcon />, "−": <MinusIcon />, "⤢": <FitContentIcon />, "✕": <XmarkIcon />, "⫼": <ColumnsIcon />, "☰": <ListIcon />, "⇱": <MaximizeIcon />, "⇲": <MinimizeIcon />, "▶": <PlayIcon />, "■": <StopIcon /> };
 
 /** Status marks written as text in the canvas, drawn as the Strato icon for the same meaning. */
 const GLYPH: Record<string, React.ReactNode> = { "✓": <CheckmarkIcon />, "●": <SuccessIcon />, "◐": <CheckmarkIcon />, "○": <PendingIcon />, "▲": <WarningIcon />, "◆": <CriticalIcon />, "▸": <ChevronRightIcon />, "✕": <XmarkIcon />, "–": <CircleIcon /> };

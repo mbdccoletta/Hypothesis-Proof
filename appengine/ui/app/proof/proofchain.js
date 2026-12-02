@@ -50,7 +50,8 @@ const ctxH=(R.hypotheses||[]).find(h=>h.id==='H0'||/contexto|context/i.test(h.ti
 const HY=(R.hypotheses||[]).filter(h=>h!==ctxH);
 const SEL=R.selected_root_cause&&HY.find(h=>h.id===R.selected_root_cause.hypothesis)||null;
 const SYM=new Set([...(R.symptom_claim_ids||[]),...R.claims.filter(c=>/^symptom$/i.test(c.hypothesis||'')).map(c=>c.id)]);
-const MECH=new Set(R.mechanism_hypotheses||[]);
+// the agent writes mechanism hypotheses as ids or as objects ({id|hypothesis|title,…}): keep the id, or the title when there is none
+const MECH=new Set((R.mechanism_hypotheses||[]).map(x=>x&&typeof x==='object'?String(x.id??x.hypothesis??x.title??''):String(x)).filter(Boolean));
 const kept=SEL?[SEL,...HY.filter(h=>MECH.has(h.id)&&h!==SEL)]:HY.filter(h=>h.status==='confirmed');
 const chain=R.claims.filter(c=>kept.some(h=>h.id===c.hypothesis)&&c.verdict==='confirmed').sort((a,b)=>(step(a.id)?.n??99)-(step(b.id)?.n??99)||a.id.localeCompare(b.id,undefined,{numeric:true}));
 /* a prova sustenta o que o agente disse? (regra única, usada em toda a tela) */
@@ -215,7 +216,7 @@ function critText(c){if(!c)return'';return c.kind==='absent'?'no matching record
 function fixSection(){if(!FIX.length)return A.task_states?.remediate==='ERROR'?`<div class="sp__lbl">How to fix</div><p class="muted sp__ctxnote">The SRE Agent did not return actions for this run (the remediation step was refused). The root cause above is not affected.</p>`:'';
  const res=r=>r==='PASS'?'<span style="color:var(--good)">condition gone</span>':r==='FAIL'?'<span style="color:var(--warn)">condition present</span>':'<span class="muted">not evaluable</span>';
  const cr=c=>typeof api!=='undefined'&&api.fmtCrit?api.fmtCrit(c):critText(c);
- return `<div class="sp__lbl">How to fix <span class="sp__det sp__det--ai">Suggested by the SRE Agent · Check fix measures whether each condition is still present</span>${typeof api!=='undefined'&&api.fixExport?'<button class="sp__q" id="fixExport" style="margin-left:auto">Export history</button>':''}</div>
+ return `<div class="sp__lbl">How to fix <span class="sp__det sp__det--ai">Suggested by the SRE Agent · Check fix measures whether each condition is still present</span><span class="sp__lblact">${FIX.some(a=>a.verify?.dql)?'<button class="sp__q" id="fixCheckAll">Check all fixes</button>':''}${typeof api!=='undefined'&&api.fixExport?'<button class="sp__q" id="fixExport">Export history</button>':''}</span></div>
  <p class="muted sp__ctxnote">Suggestions, not obligations. Every check, every decision and who opened these suggestions is kept in the history below each one.</p><p class="muted sp__ctxnote" id="fixViewed"></p><ul class="sp__list sp__fix">${FIX.map((a,i)=>`<li><span class="sp__n num">${i+1}</span><div>
   <b>${esc(a.action)}</b>
   <span class="muted"><span class="sp__kind sp__kind--${a.kind}">${a.kind==='permanent'?'Permanent':'Immediate'}</span>${a.risk?` · Risk: ${esc(a.risk)}`:''}</span>
@@ -241,6 +242,7 @@ function renderFixHist(h){FIXH=h||{};FIX.forEach((a,i)=>{const el=document.getEl
  document.querySelectorAll('[data-reopen]').forEach(b=>b.onclick=async()=>{b.disabled=true;renderFixHist(await api.fixReopen(A,+b.dataset.reopen))});}
 function wireFix(){const has2=k=>typeof api!=='undefined'&&!!api[k];
  if(has2('fixRecordView'))Promise.resolve(api.fixRecordView(A)).then(renderFixHist).catch(()=>{});
+ {const ca=document.getElementById('fixCheckAll');if(ca)ca.onclick=()=>document.querySelectorAll('[data-chk]').forEach(b=>b.click())}
  const ex=document.getElementById('fixExport');if(ex)ex.onclick=()=>api.fixExport(A,FIXH||{},FIX.map(a=>({action:a.action})));
  document.querySelectorAll('[data-nn]').forEach(b=>b.onclick=()=>{const i=+b.dataset.nn,el=document.getElementById('hist'+i);
   const pick=document.createElement('div');pick.className='sp__nnpick';pick.innerHTML=`<span class="muted">Why is it not needed?</span>${['Handled another way','Accepted risk','Not applicable'].map(r=>`<button class="sp__q" data-r="${r}">${r}</button>`).join('')}<button class="sp__q" data-r="">Cancel</button>`;
@@ -271,7 +273,7 @@ function ctxSignals(){const F=A.context_signals||A.davis_facts||[];if(!F.length)
 const HYPW=/\bH\d+\b|hypothes|hipótes|hipotes|ruled[ -]out|refuted|descartad|not the root cause|não é a causa|key claims?|\bclaims?\b|verification|verificad|passing|absence of (data|evidence)|not evidence of|a correlate|not a driver|alternative|inconclusive/i;
 /** Evidence ids the agent cites inline ("(H1 symptoms / C2, C3)", "C7, C8 and C9"): bookkeeping, not part of the cause. */
 const STATUS=/\b(PASS|FAIL|FAILED|NOT_EVALUABLE)\b/;
-const REFS=t=>t.replace(/\s*\((?=[^()]*\b[CHF]\d+\b)[^()]*\)/g,'').replace(/\b[CFH]\d+(?:\s*(?:,|and|e|&|\/|–|—|-)\s*[CFH]?\d+)*\b/g,'').replace(/\s+([,.;:])/g,'$1').replace(/\(\s*\)/g,'').replace(/ {2,}/g,' ');
+const REFS=t=>t.replace(/\s*\((?=[^()]*\b[CHF]\d+\b)[^()]*\)/g,'').replace(/\b[CFH]\d+(?:\s*(?:,|and|e|&|\/|–|—|-)\s*[CFH]?\d+)*\b/g,'').replace(/\s+([,.;:])/g,'$1').replace(/\(\s*\)/g,'').replace(/ {2,}/g,' ').replace(/\s*\[\s*[,;–—\-\s]*\]/g,'').replace(/\s+([,.;:])/g,'$1');
 const OFFSEC=/hypothes|hipótes|ruled|descart|alternativ|other cause|outras causas|severity|severidade/i;
 function rcaOnly(md){
  const out=[];let skip=false;
@@ -376,19 +378,18 @@ function page(){
    <span>Path proof <b class="num">${provenN}/${chain.length}</b> ${st(linkState[0],linkState[1])}</span><span class="sepv"></span>
    <span>Choice of cause ${DEC.length?`<a class="lnk" href="#" data-dec="1">${st(decState[0],decState[1])}</a>`:st(decState[0],decState[1])}</span><span class="sepv"></span>
    <span>Agent confidence <b class="num">${conf??'—'}%</b> · measured proof <b class="num">${pct}%</b></span><span class="sepv"></span>
-   <span>RCA readiness <a class="lnk" href="#" data-ready="1" id="readyLnk"><span class="muted">checking…</span></a></span><span class="sepv"></span>
-   <span>Notes <b class="num">${GAPS.length}</b></span>
+   <span>RCA readiness <a class="lnk" href="#" data-ready="1" id="readyLnk"><span class="muted">checking…</span></a></span>
   </div>
  </header>
  <div class="ibody">
   <aside class="ileft">
-   <div class="itabs" role="tablist"><button role="tab" data-tab="resp" aria-selected="true">Answer</button><button role="tab" data-tab="steps" aria-selected="false">Steps <span class="num muted">${(A.steps||[]).length}</span></button><button role="tab" data-tab="gaps" aria-selected="false">Notes <span class="num muted">${GAPS.length}</span></button><button class="icollapse" id="icollapse" aria-label="Collapse panel" title="Collapse panel to see the canvas">«</button></div>
-   <button class="iexpand" id="iexpand" aria-label="Expand panel" title="Expand panel">»<span>Answer · Steps · Notes</span></button>
+   <div class="itabs" role="tablist"><button role="tab" data-tab="steps" aria-selected="true">Steps <span class="num muted">${(A.steps||[]).length}</span></button><button role="tab" data-tab="gaps" aria-selected="false">Notes <span class="num muted">${GAPS.length}</span></button><button class="icollapse" id="icollapse" aria-label="Collapse panel" title="Collapse panel to see the canvas">«</button></div>
+   <button class="iexpand" id="iexpand" aria-label="Expand panel" title="Expand panel">»<span>Steps · Notes</span></button>
    <div class="ipane" id="ipane"></div>
    <div class="iask"><button class="btn btn--primary" id="replayBtn">Replay investigation</button><button class="btn" id="readbtn">Full agent answer</button><button class="btn" id="assistBtn" title="Opens Dynatrace Assist with this verified analysis as context; you continue the conversation there">Continue in Assist</button></div>
   </aside>
   <main class="icanvas" id="icanvas">
-   <div class="zoom"><button class="icobtn" id="zi" aria-label="Zoom in">+</button><button class="icobtn" id="zo" aria-label="Zoom out">−</button><button class="icobtn" id="zr" aria-label="Fit to view">⤢</button><button class="icobtn" id="zl" aria-label="${TREE_LAYOUT==='lanes'?'Show as tree':'Show as lanes'}" title="${TREE_LAYOUT==='lanes'?'Show hypotheses side by side (tree)':'Show one hypothesis per row (lanes)'}">${TREE_LAYOUT==='lanes'?'⫼':'☰'}</button></div>
+   <div class="zoom"><button class="icobtn" id="zi" aria-label="Zoom in">+</button><button class="icobtn" id="zo" aria-label="Zoom out">−</button><button class="icobtn" id="zr" aria-label="Fit to view">⤢</button><button class="icobtn" id="zf" aria-label="Full screen" title="Full screen (Esc to leave)">⇱</button><button class="icobtn" id="zp" aria-label="Replay the investigation" title="Replay how the agent got there, step by step">▶</button><button class="icobtn" id="zl" aria-label="${TREE_LAYOUT==='lanes'?'Show as tree':'Show as lanes'}" title="${TREE_LAYOUT==='lanes'?'Show hypotheses side by side (tree)':'Show one hypothesis per row (lanes)'}">${TREE_LAYOUT==='lanes'?'⫼':'☰'}</button></div>
    <div class="ilegend" id="ilegend"><span class="t">Hypotheses</span>${[['confirmed','Kept','good'],['inconclusive','Inconclusive','warn'],['refuted','Ruled out','neutral']].map(([s,w,k])=>`<label><input type="checkbox" data-f="${s}" checked> ${st(w,k)}</label>`).join('')}<span class="t" style="margin-left:10px">Evidence</span><span>${st('Supports','good')}</span><span>${st('Not confirmed on re-run','neutral')}</span></div>
    <div class="ivp" id="ivp">${treeCard()}</div>
    <div class="replay ireplay" id="replayBox">Select Replay investigation or a step to follow the agent.</div>
@@ -398,10 +399,11 @@ function page(){
  document.querySelectorAll('[data-ref]').forEach(e=>{e.addEventListener('click',ev=>{ev.preventDefault();ev.stopPropagation();(e.dataset.node==='CONC'&&typeof goTab==='function'?goTab('fix'):open(e.dataset.ref))});e.addEventListener('keydown',ev=>{if((ev.key==='Enter'||ev.key===' ')&&e.getAttribute('role')==='button'){ev.preventDefault();(e.dataset.node==='CONC'&&typeof goTab==='function'?goTab('fix'):open(e.dataset.ref))}})});
  document.getElementById('readbtn').onclick=()=>open('READ');
  {const ab=document.getElementById('assistBtn');if(ab)ab.hidden=true}
- document.querySelectorAll('[data-dec]').forEach(e=>e.onclick=ev=>{ev.preventDefault();leftTab('gaps')});
+ document.querySelectorAll('[data-dec]').forEach(e=>e.onclick=ev=>{ev.preventDefault();goTab('notes')});
  document.querySelectorAll('[data-ready]').forEach(e=>e.onclick=ev=>{ev.preventDefault();open('READY')});
+ document.querySelectorAll('[data-notes]').forEach(e=>e.onclick=ev=>{ev.preventDefault();goTab('notes')});
  loadReadiness();
- leftTab('resp');document.querySelectorAll('.itabs button[data-tab]').forEach(b=>b.onclick=()=>leftTab(b.dataset.tab));
+ leftTab('steps');document.querySelectorAll('.itabs button[data-tab]').forEach(b=>b.onclick=()=>leftTab(b.dataset.tab));
  wireTree();wireCanvas();
  document.querySelectorAll('#rtree .r-fold').forEach(b=>{const n=b.textContent;b.onclick=e=>{e.stopPropagation();
   const [el,cls]=b.dataset.sym?[b.closest('.lg__sym'),'lg__sym--folded']:b.dataset.more?[b.closest('.r-col'),'r-col--brief']:[b.closest('.r-col'),'r-col--folded'];
@@ -485,14 +487,27 @@ function focusNode(id){const n=document.querySelector(`#rtree [data-node="${id}"
 let ZV={x:0,y:0,k:1};
 function applyZ(){const v=document.getElementById('ivp');if(v)v.style.transform=`translate(${ZV.x}px,${ZV.y}px) scale(${ZV.k})`}
 function lanesWidth(){const cv=document.getElementById('icanvas'),tr=document.getElementById('rtree'),vp=document.getElementById('ivp');if(!cv||!tr||!vp||!tr.classList.contains('rtree--lanes'))return;const w=Math.max(1180,(cv.clientWidth-90)/(ZV.k||1))+'px';if(vp.style.width!==w){vp.style.width=w;drawEdges()}}
-function fitZ(){const cv=document.getElementById('icanvas'),tr=document.getElementById('rtree');if(!cv||!tr)return;const vp=document.getElementById('ivp');if(tr.classList.contains('rtree--lanes')){const H=cv.clientHeight-112;let k=1;for(;k>.6;k=Math.round((k-.02)*100)/100){vp.style.width=Math.max(1180,(cv.clientWidth-90)/k)+'px';if(tr.scrollHeight*k<=H)break}k=Math.max(.5,Math.min(k,(cv.clientWidth-70)/1180));
+function fitZ(){const cv=document.getElementById('icanvas'),tr=document.getElementById('rtree');if(!cv||!tr)return;const vp=document.getElementById('ivp');if(tr.classList.contains('rtree--lanes')){const H=cv.clientHeight-112;let k=Math.max(1,Math.min(1.25,Math.floor((cv.clientWidth-90)/1180*100)/100));const kMin=cv.clientWidth>=1300?1:.86;for(;k>kMin;k=Math.round((k-.02)*100)/100){vp.style.width=Math.max(1180,(cv.clientWidth-90)/k)+'px';if(tr.scrollHeight*k<=H)break}k=Math.max(.8,Math.min(k,1.25,Math.max(1,(cv.clientWidth-70)/1180)));
   vp.style.width=Math.max(1180,(cv.clientWidth-90)/k)+'px';ZV={k,x:60,y:12};applyZ();drawEdges();return}vp.style.width='';const w=tr.scrollWidth,h=tr.scrollHeight;const k=Math.max(.5,Math.min(1,(cv.clientWidth-200)/w));ZV={k,x:Math.max(10,(cv.clientWidth-w*k)/2-60),y:16};applyZ()}
 function wireCanvas(){const cv=document.getElementById('icanvas');let dr=null;cv.addEventListener('scroll',()=>{if(cv.scrollTop||cv.scrollLeft){cv.scrollTop=0;cv.scrollLeft=0}});let rz=null,last='';window.__pcUser=false;new ResizeObserver(()=>{const d=cv.clientWidth+'x'+cv.clientHeight;if(d===last)return;last=d;clearTimeout(rz);rz=setTimeout(()=>{if(!window.__pcUser&&document.querySelector('#rtree.rtree--lanes'))fitZ();else lanesWidth()},60)}).observe(cv);
  cv.addEventListener('mousedown',e=>{if(e.button!==0||e.target.closest('.rnode,.zoom,.ilegend,button,input,label'))return;e.preventDefault();getSelection()?.removeAllRanges();dr={x:e.clientX-ZV.x,y:e.clientY-ZV.y};window.__pcUser=true;cv.classList.add('drag')});
  addEventListener('mousemove',e=>{if(dr){ZV.x=e.clientX-dr.x;ZV.y=e.clientY-dr.y;applyZ()}});addEventListener('mouseup',()=>{dr=null;cv.classList.remove('drag')});
- cv.addEventListener('wheel',e=>{e.preventDefault();window.__pcUser=true;const dy=e.deltaMode===1?e.deltaY*33:e.deltaY;const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,k2=Math.min(2,Math.max(.3,ZV.k*Math.exp(-Math.max(-120,Math.min(120,dy))*(e.ctrlKey?.01:.0018))));ZV.x=mx-(mx-ZV.x)*k2/ZV.k;ZV.y=my-(my-ZV.y)*k2/ZV.k;ZV.k=k2;applyZ()},{passive:false});
+ cv.addEventListener('wheel',e=>{e.preventDefault();window.__pcUser=true;const dy=e.deltaMode===1?e.deltaY*33:e.deltaY;
+  // scroll or two-finger swipe moves the canvas; pinch (ctrlKey) or Ctrl/Cmd + wheel zooms
+  // vertical scroll zooms (mouse wheel, smooth-scrolling mice and trackpads alike: they cannot be told apart reliably);
+  // drag moves the canvas; a sideways swipe or Shift + wheel moves it sideways
+  if(e.shiftKey&&!e.ctrlKey&&!e.metaKey){ZV.x-=(e.deltaX||dy);applyZ();return}
+  if(!e.ctrlKey&&!e.metaKey&&Math.abs(e.deltaX)>Math.abs(dy)){ZV.x-=(e.deltaMode===1?e.deltaX*33:e.deltaX);applyZ();return}
+  const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,k2=Math.min(2,Math.max(.3,ZV.k*Math.exp(-Math.max(-120,Math.min(120,dy))*(e.ctrlKey?.01:.0018))));ZV.x=mx-(mx-ZV.x)*k2/ZV.k;ZV.y=my-(my-ZV.y)*k2/ZV.k;ZV.k=k2;applyZ()},{passive:false});
  const zb=f=>{const mx=cv.clientWidth/2,my=cv.clientHeight/2,k2=Math.min(1.6,Math.max(.35,ZV.k*f));ZV.x=mx-(mx-ZV.x)*k2/ZV.k;ZV.y=my-(my-ZV.y)*k2/ZV.k;ZV.k=k2;applyZ()};
- document.getElementById('zi').onclick=()=>zb(1.15);document.getElementById('zo').onclick=()=>zb(1/1.15);document.getElementById('zr').onclick=fitZ;document.getElementById('zl').onclick=()=>{TREE_LAYOUT=TREE_LAYOUT==='lanes'?'tree':'lanes';try{localStorage.setItem('pc-layout',TREE_LAYOUT)}catch(e){}page()};
+ document.getElementById('zi').onclick=()=>zb(1.15);document.getElementById('zo').onclick=()=>zb(1/1.15);document.getElementById('zr').onclick=fitZ;{const zf=document.getElementById('zf'),box=document.getElementById('ivbody');
+  // the reasoning fills the app area (a fixed overlay works inside the platform frame, where the browser's full screen may be blocked)
+  const setMax=on=>{if(!box)return;box.classList.toggle('pc-max',on);zf.textContent=on?'⇲':'⇱';zf.setAttribute('aria-label',on?'Leave full screen':'Full screen');zf.title=on?'Leave full screen (Esc)':'Full screen (Esc to leave)';setTimeout(()=>{window.__pcUser=false;fitZ()},60)};
+  // real full screen (the whole monitor) when the platform frame allows it; otherwise the canvas covers the app area
+  zf.onclick=async()=>{const on=!box.classList.contains('pc-max');setMax(on);
+    try{if(on&&box.requestFullscreen&&!document.fullscreenElement)await box.requestFullscreen({navigationUI:'hide'});else if(!on&&document.fullscreenElement)await document.exitFullscreen()}catch(e){/* blocked by the frame: the app-area mode stays */}};
+  if(!window.__pcFsSync){window.__pcFsSync=true;document.addEventListener('fullscreenchange',()=>{const b=document.getElementById('ivbody');if(!document.fullscreenElement&&b&&b.classList.contains('pc-max')){b.classList.remove('pc-max');const z=document.getElementById('zf');if(z){z.textContent='⇱';z.setAttribute('aria-label','Full screen')}setTimeout(fitZ,60)}})}
+  if(!window.__pcMaxKey){window.__pcMaxKey=true;document.addEventListener('keydown',e=>{const b=document.getElementById('ivbody');if(e.key==='Escape'&&b&&b.classList.contains('pc-max')){b.classList.remove('pc-max');const z=document.getElementById('zf');if(z){z.textContent='⇱';z.setAttribute('aria-label','Full screen')}setTimeout(fitZ,60)}})}}document.getElementById('zl').onclick=()=>{TREE_LAYOUT=TREE_LAYOUT==='lanes'?'tree':'lanes';try{localStorage.setItem('pc-layout',TREE_LAYOUT)}catch(e){}page()};
  {const B=document.querySelector('.ibody'),setC=c=>{B.classList.toggle('collapsed',c);try{localStorage.setItem('pc-panel-collapsed',c?'1':'')}catch(e){}setTimeout(fitZ,280)};
   try{const pref=localStorage.getItem('pc-panel-collapsed');if(pref)B.classList.add('collapsed');else if(pref===null&&TREE_LAYOUT==='lanes'&&document.getElementById('icanvas').clientWidth<900)B.classList.add('collapsed')}catch(e){}
   document.getElementById('icollapse').onclick=()=>setC(true);document.getElementById('iexpand').onclick=()=>setC(false)}
@@ -516,10 +531,14 @@ function assistHandoff(){
 /* ---------- RCA readiness: what to collect or configure so this problem can be proven ---------- */
 const RSTATE={ok:['Ready','good'],fixable:['Fix available','warn'],missing:['Missing','bad'],partial:['Partial','warn'],info:['Note','neutral']};
 let READY=null,READY_ERR=null;
-async function loadReadiness(){const l=document.getElementById('readyLnk');if(typeof api==='undefined'||!api.readiness){if(l)l.innerHTML='<span class="muted">not available</span>';return}
+// with nothing to show, readiness is plain text (the reason on hover), not a link to an empty panel
+const plainReady=(html,tip)=>{const l=document.getElementById('readyLnk');if(!l)return;const sp=document.createElement('span');sp.id='readyLnk';sp.innerHTML=html;if(tip)sp.title=tip;l.replaceWith(sp)};
+async function loadReadiness(){const l=document.getElementById('readyLnk');if(typeof api==='undefined'||!api.readiness){plainReady('<span class="muted">not available</span>');return}
  try{READY=await api.readiness(A)}catch(e){READY_ERR=String(e?.message||e)}
  const n=READY?.items?.filter(i=>['fixable','missing','partial'].includes(i.status)).length??0;const fx=READY?.items?.filter(i=>i.status==='fixable').length??0;
- if(l)l.innerHTML=READY_ERR?st('Check failed','neutral'):READY?.error&&!READY.items.length?st('Not available','neutral'):n?st(`${n} to address${fx?` · ${fx} one-click`:''}`,'warn'):st('Ready','good');
+ if(READY_ERR){plainReady(st('Check failed','neutral'),READY_ERR);return}
+ if(READY?.error&&!READY.items.length){plainReady('<span class="muted">Not available</span>',String(READY.error));return}
+ if(l)l.innerHTML=n?st(`${n} to address${fx?` · ${fx} one-click`:''}`,'warn'):st('Ready','good');
  if(document.getElementById('dbody')?.dataset.view==='READY')open('READY',false)}
 function readyItem(i,ix){const [w,k]=RSTATE[i.status]||[i.status,'neutral'];const f=i.fix;
  const diff=f?.diff?.length?`<div class="rules">${f.diff.map(d=>`<div><span class="mono">${esc(d.field)}</span><span class="num">${esc(d.from)} → <b>${esc(d.to)}</b></span></div>`).join('')}</div>`:'';
@@ -551,6 +570,8 @@ function open(id,push=true){
  const close=`<button class="icobtn" id="dclose" aria-label="Close">✕</button>`;
  b.dataset.view=id;
  if(id==='READY'){readyPanel(b,close);bindClose();return}
+ if(id==='NOTES'){b.innerHTML=`<div class="dhead"><div><div class="idl">${GAPS.length} notes</div><h2>What the platform could not confirm on its own</h2></div>${close}</div>`+(GAPS.length?GAPS.map(g=>`<button class="gaprow" data-gref="${esc(g.ref)}">${st(g.word,g.sev)}<span>${esc(g.title)}</span><span class="muted">${esc(g.meta)}</span></button>`).join(''):'<p class="muted">No open points.</p>');
+  b.querySelectorAll('[data-gref]').forEach(e=>e.onclick=()=>{const n=document.querySelector(`#rtree [data-node="${e.dataset.gref}"]`);if(n)focusNode(e.dataset.gref);else open(e.dataset.gref)});bindClose();return}
  if(id==='READ'){b.innerHTML=`<div class="dhead"><div><div class="idl">original answer</div><h2>SRE Agent narrative</h2></div>${close}</div><div class="quote" style="white-space:pre-line">${esc((A.narrative||'').replace(/\*\*/g,'').replace(/^#+\s*/gm,'').replace(/^-{3,}$/gm,'').trim())}</div>`;bindClose();return}
  if(id==='VERD'){b.innerHTML=`<div class="dhead"><div><div class="idl">verdict</div><h2>${esc(A.verdict)}</h2></div>${close}</div>
   <dl class="kv"><dt>Root cause</dt><dd>${esc(A.root_cause)}</dd><dt>Confidence</dt><dd class="num">${A.confidence!=null?Math.round(A.confidence*100)+'%':'—'} <span class="src src--agent">generative AI</span></dd><dt>Proof</dt><dd>${st(proofState[0],proofState[1])} <span class="num">${provenN}/${chain.length}</span> <span class="src src--platform">platform</span></dd></dl>
@@ -581,6 +602,7 @@ function open(id,push=true){
  <div class="sec">Fixed rules</div><div class="rules">${(c.checks||[]).map(r=>`<div><span>${esc(RULE[r.rule]||r.rule)}${r.detail?` <span class="muted mono">${esc(r.detail)}</span>`:''}</span>${st(r.result==='PASS'?'OK':'Failed',r.result==='PASS'?'good':'bad')}</div>`).join('')||'<span class="empty">no applicable rule</span>'}</div>
  <div class="sec">Actions</div><div class="row" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn--primary" id="cp">Copy query</button><button class="btn" disabled title="Available in the AppEngine app">Open in Notebooks</button></div>`;
  const nb=document.getElementById('nb');if(nb)nb.onclick=()=>api.openNotebook(c.evidence_dql||'',c.title);document.getElementById('cp').onclick=()=>{navigator.clipboard?.writeText(c.evidence_dql||'');document.getElementById('cp').textContent='Copied'};bindClose()}
+// Esc, the backdrop and the X of Strato's Modal close the details (DetailModal.tsx)
 function bindClose(){document.getElementById('dclose').onclick=()=>{document.getElementById('layout').classList.remove('open');qs.delete('sel');api.replace(qs.toString());document.querySelectorAll('.rnode,.hrow').forEach(e=>e.classList.remove('sel'))}}
 
 
@@ -643,9 +665,16 @@ function drawEdges(){const tree=document.getElementById('rtree'),svg=document.ge
  if(LN){const P=r0,cn=box('CONC');const ln=(k)=>k?'stroke="var(--accent)" stroke-width="2"':'stroke="var(--border-2)" stroke-width="1.5"';
   const cells=[...tree.querySelectorAll('.lg__ev')].map(e=>box(e.dataset.node)).filter(Boolean);const evR=cells.length?Math.max(...cells.map(c=>c.r)):0;
   tree.querySelectorAll('.rnode--hyp').forEach(h=>{const b=box(h.dataset.node);if(!b)return;const id=h.dataset.node,k=isKept(id);const y=b.top+Math.min(22,(b.bot-b.top)/2);
-   if(P)g+=`<path d="M${P.r} ${P.mid}C${P.r+24} ${P.mid} ${b.l-24} ${y} ${b.l-2} ${y}" fill="none" ${ln(k)} marker-end="url(#${k?'aa':'ah'})"/>`;
+   // trunk beside the problem, then each branch arrives horizontally at its hypothesis (no steep curve, the arrowhead points at the card)
+   if(P){const tx=Math.min(P.r+16,(P.r+b.l)/2),dv=y-P.mid,dir=dv<0?-1:1,r=Math.min(8,Math.abs(dv)/2);
+    const d=Math.abs(dv)<2?`M${P.r} ${P.mid}H${b.l-2}`:`M${P.r} ${P.mid}H${tx-r}Q${tx} ${P.mid} ${tx} ${P.mid+dir*r}V${y-dir*r}Q${tx} ${y} ${tx+r} ${y}H${b.l-2}`;
+    g+=`<path d="${d}" fill="none" ${ln(k)} marker-end="url(#${k?'aa':'ah'})"/>`}
    const c=box('EV_'+id);if(c)g+=`<line x1="${b.r}" y1="${y}" x2="${c.l+4}" y2="${y}" ${ln(k)} ${k?'':'stroke-dasharray="3 4"'}/>`;
-   if(k&&cn){const cp=box('cap_'+id);if(cp){const gx=evR+14;g+=`<path d="M${cp.r} ${cp.mid}H${gx}C${gx+18} ${cp.mid} ${cn.l-18} ${cn.top+24} ${cn.l-2} ${cn.top+24}" fill="none" ${ln(true)} marker-end="url(#aa)"/>`}}});
+   if(k&&cn){const cp=box('cap_'+id);if(cp){
+     // right-angle route with rounded corners into the conclusion: the last segment is horizontal and ends on the card, so the arrowhead touches it
+     const ty=cn.top+24,x1=Math.max(cp.r+12,Math.min(evR+14,cn.l-28)),r=Math.min(10,Math.abs(ty-cp.mid)/2),dir=ty<cp.mid?-1:1;
+     const d=Math.abs(ty-cp.mid)<2?`M${cp.r} ${cp.mid}H${cn.l-2}`:`M${cp.r} ${cp.mid}H${x1-r}Q${x1} ${cp.mid} ${x1} ${cp.mid+dir*r}V${ty-dir*r}Q${x1} ${ty} ${x1+r} ${ty}H${cn.l-2}`;
+     g+=`<path d="${d}" fill="none" ${ln(true)} marker-end="url(#aa)"/>`}}});
   svg.setAttribute('viewBox',`0 0 ${R.width/K} ${R.height/K}`);svg.innerHTML=g;return}
  tree.querySelectorAll('.rnode--hyp').forEach(h=>{const b=box(h.dataset.node);if(!root||!b)return;const kept=SEL?(h.dataset.node===SEL.id||MECH.has(h.dataset.node)):HY.find(x=>x.id===h.dataset.node)?.status==='confirmed';
   g+=`<path d="${curve(root.x,root.bot,b.x,b.top-2)}" fill="none" stroke="${kept?'var(--accent)':'var(--border-2)'}" stroke-width="${kept?2:1.5}" marker-end="url(#${kept?'aa':'ah'})"/>`;
@@ -655,19 +684,31 @@ function drawEdges(){const tree=document.getElementById('rtree'),svg=document.ge
  const conc=box('CONC');
  kept.forEach(h=>{const c=box('cap_'+h.id);if(!c||!conc)return;g+=`<path d="${curve(c.x,c.bot,conc.x+(c.x-conc.x)*0.25,conc.top-2)}" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#aa)"/>`+lab((c.x+conc.x)/2,(c.bot+conc.top)/2,SEL?(h===SEL?'root cause':'mechanism'):'supports')});
  svg.setAttribute('viewBox',`0 0 ${R.width/K} ${R.height/K}`);svg.innerHTML=g}
-function wireTree(){const tree=document.getElementById('rtree');if(!tree)return;drawEdges();
+/* Notes: a tab of its own, grouped by kind; each note can jump to its card on the canvas */
+function notesSection(){if(!GAPS.length)return '<p class="muted">The platform has no notes for this run.</p>';
+ const ord=['bad','warn','neutral'],groups={};GAPS.forEach((g,i)=>{(groups[g.word]=groups[g.word]||[]).push([g,i])});
+ const keys=Object.keys(groups).sort((a,b)=>Math.min(...groups[a].map(([g])=>ord.indexOf(g.sev)))-Math.min(...groups[b].map(([g])=>ord.indexOf(g.sev)))||groups[b].length-groups[a].length);
+ return `<div class="sp__lbl">Notes <span class="sp__det">What the platform could not confirm from data on its own. They describe the platform's re-run, not the quality of the SRE Agent's analysis.</span></div>
+ ${keys.map(k=>`<div class="nt__grp"><div class="nt__gh">${esc(k)} <span class="num muted">${groups[k].length}</span></div>${groups[k].map(([g,i])=>`<div class="nt__row" data-nref="${esc(g.ref||'')}" id="nt${i}">${st(g.word,g.sev)}<div class="nt__txt"><div>${esc(g.title)}</div>${g.meta?`<div class="muted">${esc(g.meta)}</div>`:''}</div>${g.ref&&document.createElement?`<a href="#" class="lnk" data-nshow="${esc(g.ref)}">Show on canvas</a>`:''}</div>`).join('')}</div>`).join('')}`}
+function wireNotes(){document.querySelectorAll('[data-nshow]').forEach(a=>a.onclick=e=>{e.preventDefault();const id=a.dataset.nshow;goTab('reasoning',()=>setTimeout(()=>focusNode(id),350))})}
+function showNotesFor(ref){const rows=[...document.querySelectorAll('.nt__row')].filter(r=>r.dataset.nref===ref);if(!rows.length)return;rows[0].scrollIntoView({block:'center'});rows.forEach(r=>{r.classList.add('now');setTimeout(()=>r.classList.remove('now'),1800)})}
+function focusNode(id){const n=document.querySelector(`#rtree [data-node="${id}"]`),c=document.getElementById('icanvas');if(!n||!c)return;c.scrollIntoView({block:'nearest'});const cv=c.getBoundingClientRect(),q=n.getBoundingClientRect();ZV.x+=cv.left+cv.width/2-(q.left+q.width/2);ZV.y+=cv.top+cv.height/2-(q.top+q.height/2);applyZ();n.classList.add('now');setTimeout(()=>n.classList.remove('now'),1600)}
+function noteBadges(){const tree=document.getElementById('rtree');if(!tree)return;tree.querySelectorAll('.nbadge').forEach(x=>x.remove());const n={};GAPS.forEach(g=>{if(g.ref)n[g.ref]=(n[g.ref]||0)+1});
+ Object.entries(n).forEach(([ref,k])=>{const el=tree.querySelector(`[data-node="${ref}"]`);if(!el)return;const bd=document.createElement('span');bd.className='nbadge';bd.title=`${k} note${k>1?'s':''} from the platform: open them`;bd.textContent=`⚑ ${k}`;
+  bd.onclick=ev=>{ev.stopPropagation();goTab('notes',()=>showNotesFor(ref))};el.appendChild(bd)})}
+function wireTree(){const tree=document.getElementById('rtree');if(!tree)return;drawEdges();noteBadges();
  if(!RO){RO=new ResizeObserver(()=>drawEdges());}RO.observe(tree);
  tree.querySelectorAll('.dep').forEach(d=>d.addEventListener('click',ev=>{ev.stopPropagation();const tgt=tree.querySelector(`[data-node="${d.dataset.jump}"]`);if(tgt){tgt.scrollIntoView({block:'center',behavior:'smooth'});tgt.classList.add('now');setTimeout(()=>tgt.classList.remove('now'),1600)}open(d.dataset.jump)}));
- const S=A.steps||[],box=document.getElementById('replayBox'),btn=document.getElementById('replayBtn');let timer=null;
+ const S=A.steps||[],box=document.getElementById('replayBox'),btn=document.getElementById('replayBtn');let timer=null;const zp=document.getElementById('zp');const playing=on=>{if(zp){zp.textContent=on?'■':'▶';zp.setAttribute('aria-label',on?'Stop the replay':'Replay the investigation')}};if(zp)zp.onclick=()=>btn.click();
  const show=(i,cumulative)=>{const s=S[i];const ids=new Set(cumulative?S.slice(0,i+1).flatMap(x=>x.claim_ids||[]):s.claim_ids||[]);const hyps=new Set(cumulative?S.slice(0,i+1).map(x=>x.hypothesis):[s.hypothesis]);
   tree.querySelectorAll('.rnode').forEach(n=>{const node=n.dataset.node;const on=node==='ROOT'||ids.has(node)||hyps.has(node)||(node.startsWith('cap_')&&cumulative&&hyps.has(node.slice(4))&&!S.slice(i+1).some(x=>x.hypothesis===node.slice(4)))||(node==='CONC'&&cumulative&&i===S.length-1);
    n.classList.toggle('dim',!on);n.classList.toggle('now',(s.claim_ids||[]).includes(node))});
   document.querySelectorAll('.stepbtn').forEach(b=>b.classList.toggle('on',+b.dataset.s===s.n));
-  box.innerHTML=`<b>Step ${s.n} of ${S.length}</b> ${esc(s.action)} <span class="muted">→ ${esc(s.outcome)}</span> ${(s.claim_ids||[]).filter(id=>C[id]).map(id=>`${id} ${st(...SUP(C[id]))}`).join(' ')}`};
- const clear=()=>{tree.querySelectorAll('.rnode').forEach(n=>n.classList.remove('dim','now'));document.querySelectorAll('.stepbtn').forEach(b=>b.classList.remove('on'))};
+  box.classList.add('on');box.innerHTML=`<b>Step ${s.n} of ${S.length}</b> ${esc(s.action)} <span class="muted">→ ${esc(s.outcome)}</span> ${(s.claim_ids||[]).filter(id=>C[id]).map(id=>`${id} ${st(...SUP(C[id]))}`).join(' ')}`};
+ const clear=()=>{box.classList.remove('on');tree.querySelectorAll('.rnode').forEach(n=>n.classList.remove('dim','now'));document.querySelectorAll('.stepbtn').forEach(b=>b.classList.remove('on'))};
  document.querySelectorAll('.stepbtn').forEach(b=>b.onclick=()=>{if(timer){clearTimeout(timer);timer=null;btn.textContent='Replay'}const i=S.findIndex(s=>s.n===+b.dataset.s);if(b.classList.contains('on')){clear();box.textContent='Select a step or Replay to follow the investigation in the order the agent ran it.';return}show(i,false)});
- btn.onclick=()=>{if(timer){clearTimeout(timer);timer=null;btn.textContent='Replay';clear();return}btn.textContent='Stop';let i=0;
-  const tick=()=>{if(i>=S.length){clear();box.innerHTML=`<b>Conclusion</b> ${esc(A.verdict)} ${st(proofState[0],proofState[1])}`;btn.textContent='Replay';timer=null;return}show(i,true);i++;timer=setTimeout(tick,2800)};tick()}}
+ btn.onclick=()=>{if(timer){clearTimeout(timer);timer=null;btn.textContent='Replay';playing(false);clear();return}btn.textContent='Stop';playing(true);let i=0;
+  const tick=()=>{if(i>=S.length){clear();box.classList.add('on');box.innerHTML=`<b>Conclusion</b> ${esc(A.verdict)} ${st(proofState[0],proofState[1])}`;btn.textContent='Replay';playing(false);timer=null;setTimeout(()=>{if(!timer)box.classList.remove('on')},6000);return}show(i,true);i++;timer=setTimeout(tick,2800)};tick()}}
 
 /* ---------- mapa da investigação: hipóteses × passos ---------- */
 const SHAPE={good:'circle',bad:'diamond',warn:'triangle',neutral:'ring'};
@@ -727,7 +768,7 @@ function questionPage(){const q=question(),sj=A.subject||{},N=sj.names||{},T=sj.
   <div class="sp__lbl">Asked of</div>
   <p class="muted">Dynatrace SRE Agent · answered ${esc(fmt(A.created_at))} · run <span class="num">${esc(String(A.execution_id||'').slice(0,8))}</span>. Afterwards the platform re-ran ${checked} of the agent's ${(A.claims||[]).length} queries against the data, without AI.</p>
  </div>`}
-const TABS=['question','answer','reasoning','fix'];
+const TABS=['question','answer','reasoning','fix','notes'];
 function curTab(){const t=qs.get('tab')==='context'?'question':qs.get('tab');return TABS.includes(t)?t:qs.get('mode')==='reasoning'?'reasoning':'answer'}
 function goTab(t,then){qs.delete('mode');qs.delete('sel');if(t==='answer')qs.delete('tab');else qs.set('tab',t);api.replace(qs.toString());shell();if(then)then()}
 function shell(){
@@ -740,14 +781,16 @@ function shell(){
  const icon={good:'●',warn:'◐',bad:'○'}[trust.level]||'●';
  const rcT=String(A.root_cause||SEL?.title||'No cause selected').replace(/\s*\[(?:C\d+(?:\s*,\s*)?)+\]/g,'').replace(/\s+/g,' ').trim();
  const has=k=>typeof api!=='undefined'&&!!api[k];
- const tabs=[['question','Question'],['answer','Answer'],['reasoning','Reasoning'],['fix','How to fix',FIX.length]];
+ const tabs=[['question','Question'],['answer','Answer'],['reasoning','Reasoning'],['fix','How to fix',FIX.length]];if(GAPS.length)tabs.push(['notes','Notes',GAPS.length]);
  if(has('renderHeader')){pg.innerHTML='<header class="ivh ivh--strato"><div class="pc-strato" id="ivHead"></div></header><div id="ivbody"></div>';const run0=A;
   api.renderHeader(document.getElementById('ivHead'),{id:/^[SJ]-/.test(String(A.problem))?'':String(A.problem),name:problemName(),
    runs:same.length>1?same.map(r=>({value:String(r.execution_id||'').slice(0,8),label:`${when(r)} · ${analyze(r).trust.word}`})):[],selected:String(A.execution_id||'').slice(0,8),when:when(A),
    back:()=>api.navigate('view=investigations'),pick:v=>{qs.delete('p');qs.delete('sel');qs.set('e',v);api.navigate(qs.toString())},
    trust:{level:trust.level,word:trust.word,reason:trust.reason||''},title:rcT,question:question().short,
    tabs:tabs.map(([k,l,n])=>({key:k,label:l,n})),tab:t,goTab:k=>goTab(k),
-   onCheck:FIX.length?()=>goTab('fix',()=>document.querySelectorAll('[data-chk]').forEach(b=>b.click())):undefined,
+   // checking fixes lives in How to fix (each fix and "Check all fixes"); the header keeps only what applies to the whole investigation
+   onCheck:undefined,
+   slo:has('sloImpact')?()=>api.sloImpact(A):undefined,
    onAssist:has('continueInAssist')?()=>api.continueInAssist(...assistHandoff()):undefined,
    onRerun:has('investigate')&&has('rerunReasons')?()=>api.investigate(A.subject?.kind==='event'&&A.subject.event_id?{event:A.subject.event_id,label:A.problem}:A.problem):undefined,
    rerunReasons:has('rerunReasons')?()=>Promise.resolve(api.rerunReasons(run0)):undefined,
@@ -769,6 +812,7 @@ function shell(){
  }
  if(t==='reasoning')page();
  else if(t==='fix'){document.getElementById('ivbody').innerHTML=`<div class="sp">${fixSection()||'<p class="muted">The SRE Agent suggested no fix for this run.</p>'}</div>`;wireFix()}
+ else if(t==='notes'){document.getElementById('ivbody').innerHTML=`<div class="sp">${notesSection()}</div>`;wireNotes()}
  else if(t==='question'){const qb=document.getElementById('ivbody');if(typeof api!=='undefined'&&api.renderQuestion){qb.innerHTML=`<div class="pc-strato"></div><div class="sp sp--ctx">${ctxSignals()||'<p class="muted">No context signals were collected for this run.</p>'}</div>`;api.renderQuestion(qb.firstChild,questionData())}else qb.innerHTML=questionPage()+`<div class="sp sp--ctx">${ctxSignals()}</div>`}
  else simplePage();
  pg.querySelectorAll('[data-tab-go]').forEach(b=>b.onclick=e=>{e.preventDefault();goTab(b.dataset.tabGo)});

@@ -41,6 +41,8 @@ export function App() {
   const [prog, setProg] = useState<Progress | null>(null);
   const [wf, setWf] = useState<WorkflowState>({ status: "checking" });
   const [wfDialog, setWfDialog] = useState(false);
+  // before an investigation on a workflow that has never succeeded, show the permissions it needs once per session
+  const [held, setHeld] = useState<Subject | null>(null);
   const refreshWf = useCallback(async () => { setWf({ status: "checking" }); setWf(await resolveWorkflow()); }, []);
   useEffect(() => { void refreshWf(); }, [refreshWf]);
   const handle = useRef<ProofHandle>(null);
@@ -96,7 +98,7 @@ export function App() {
           setPending(null); showToast({ type: "info", title: `Investigation of ${pending.problem} cancelled`, message: "No answer was written." });
         } else if (["ERROR", "UNKNOWN"].includes(p.state)) {
           setPending(null);
-          showToast({ type: "critical", title: `Investigation of ${pending.problem} failed`, message: `Workflow state: ${p.state}. If a task failed on permissions, allow these in Workflows → Settings → Authorization settings: ${WORKFLOW_PERMISSIONS.join(", ")}. Run ${pending.id.slice(0, 8)}.` });
+          showToast({ type: "critical", title: `Investigation of ${pending.problem} failed`, message: `Workflow state: ${p.state}. If a task failed on permissions, allow these in Workflows → Settings → Authorization settings, then ask again: ${WORKFLOW_PERMISSIONS.join(", ")}. Run ${pending.id.slice(0, 8)}.` });
         }
       } catch { /* retry on next tick */ }
     };
@@ -107,6 +109,8 @@ export function App() {
   const shown = runs ?? [];
   const pendingRef = useRef(pending); pendingRef.current = pending;
   const [flash, setFlash] = useState(0);
+  // what just happened to a request, shown in the Overview's "running" bar where the run is followed (a toast elsewhere)
+  const [notice, setNotice] = useState<{ text: string; at: number } | null>(null);
   const inv = useInvestigations(wf.status === "ready" ? wf.id : null, (id, problem) => {
     showToast({ type: "info", title: `Investigating ${problem}`, message: "Started from the queue. Follow it in Investigations." });
     if (!pendingRef.current) setPending({ id, problem, started: new Date().toISOString() });
@@ -121,14 +125,19 @@ export function App() {
   });
   const invStatus = (problem: string): "running" | "queued" | null => inv.running.some((r) => r.problem === problem || r.members?.includes(problem)) ? "running" : inv.queue.some((q) => q.problem === problem || (typeof q.input === "object" && "problems" in q.input && q.input.problems.includes(problem))) ? "queued" : null;
   const slotsFull = inv.running.length >= MAX_RUNNING || inv.queue.length > 0;
-  const investigate = async (subject: Subject) => {
+  const investigate = async (subject: Subject, checked = false) => {
     if (wf.status !== "ready") { setWfDialog(true); return; }
+    if (!checked && wf.lastState !== "SUCCESS" && sessionStorage.getItem("pc.permsSeen") !== "1") { setHeld(subject); setWfDialog(true); return; }
     const problem = subjectKey(subject);
     try {
       const r = await inv.request(subject);
+      const onOverview = view === "overview" || view === "problems";
       if (r.started) { if (!pendingRef.current) setPending({ id: r.started, problem, started: new Date().toISOString() }); void inv.refresh(); setFlash(Date.now());
-        showToast({ type: "info", title: `Investigating ${problem}`, message: "Follow it in Investigations. It usually takes about 5 minutes." }); }
-      else if (r.queued) { setFlash(Date.now()); showToast({ type: "info", title: `${problem} added to the queue`, message: `Position ${r.queued}. It starts when one of the ${MAX_RUNNING} running investigations finishes.` }); }
+        if (onOverview) setNotice({ text: `Investigating ${problem}: follow it here, it usually takes about 5 minutes`, at: Date.now() });
+        else showToast({ type: "info", title: `Investigating ${problem}`, message: "Follow it in Investigations. It usually takes about 5 minutes." }); }
+      else if (r.queued) { setFlash(Date.now());
+        if (onOverview) setNotice({ text: `${problem} added to the queue, position ${r.queued}: it starts when one of the ${MAX_RUNNING} running investigations finishes`, at: Date.now() });
+        else showToast({ type: "info", title: `${problem} added to the queue`, message: `Position ${r.queued}. It starts when one of the ${MAX_RUNNING} running investigations finishes.` }); }
       else if (r.already) showToast({ type: "info", title: `${problem} is already ${r.already}` });
     }
     catch (e: any) { showToast({ type: "critical", title: "Couldn't start the workflow", message: String(e?.body?.error?.message ?? e?.message ?? e) }); }
@@ -191,7 +200,7 @@ export function App() {
         ) : runs === null ? (
           <Center>{loading ? <ProgressCircle aria-label="Loading investigations" /> : null}</Center>
         ) : (view === "overview" || view === "problems") && !example ? (
-          <OverviewPage problemsFilter={view === "problems" ? problemsFilter : undefined} scope={scope} toolbar={scopeBar} onScope={setScope} running={inv.running} queue={inv.queue} onDequeue={(p) => void inv.remove(p)} onCancel={async (id) => { try { await inv.cancel(id); } catch (e: any) { showToast({ type: "critical", title: "Couldn't cancel the investigation", message: String(e?.body?.error?.message ?? e?.message ?? e) }); } }} invError={inv.error} flash={flash} invStatus={invStatus} slotsFull={slotsFull} runs={runs ?? []} runsLoaded={runs !== null} wf={wf} pendingProblem={pending?.problem ?? null} onInvestigate={(id) => void investigate(id)}
+          <OverviewPage notice={notice} problemsFilter={view === "problems" ? problemsFilter : undefined} scope={scope} toolbar={scopeBar} onScope={setScope} running={inv.running} queue={inv.queue} onDequeue={(p) => void inv.remove(p)} onCancel={async (id) => { try { await inv.cancel(id); } catch (e: any) { showToast({ type: "critical", title: "Couldn't cancel the investigation", message: String(e?.body?.error?.message ?? e?.message ?? e) }); } }} invError={inv.error} flash={flash} invStatus={invStatus} slotsFull={slotsFull} runs={runs ?? []} runsLoaded={runs !== null} wf={wf} pendingProblem={pending?.problem ?? null} onInvestigate={(id) => void investigate(id)}
             onOpenRun={(e8, tab) => navigate(`e=${e8}${tab ? `&tab=${tab}` : ""}`)} onGo={navigate} onSetupWorkflow={() => setWfDialog(true)} />
         ) : view === "list" && !example ? (
           <div className="pc-page">
@@ -212,8 +221,10 @@ export function App() {
       </div>
 
       {wfDialog && (
-        <Modal title="Investigation workflow" show onDismiss={() => setWfDialog(false)} size="small"
-          footer={<div className="pc-actions"><Button onClick={() => setWfDialog(false)}>Close</Button></div>}>
+        <Modal title="Investigation workflow" show onDismiss={() => { setWfDialog(false); setHeld(null); }} size="small"
+          footer={<div className="pc-actions">
+            {held && wf.status === "ready" ? <Button variant="emphasized" color="primary" onClick={() => { const s = held; sessionStorage.setItem("pc.permsSeen", "1"); setHeld(null); setWfDialog(false); void investigate(s, true); }}>Permissions are allowed, ask the SRE Agent</Button> : null}
+            <Button onClick={() => { setWfDialog(false); setHeld(null); }}>{held ? "Not yet" : "Close"}</Button></div>}>
           <WorkflowSetup wf={wf} onChanged={refreshWf} />
         </Modal>
       )}
@@ -230,7 +241,15 @@ function Center({ children }: { children: React.ReactNode }) { return <div class
     (automation:workflows:write is reserved for Dynatrace apps), so the app hands over the definition and checks again. */
 function WorkflowSetup({ wf, onChanged }: { wf: WorkflowState; onChanged: () => Promise<void> }) {
   const [copied, setCopied] = useState(false);
-  const perms = <Text className="pc-muted">Its runs use the owner's Workflows authorization settings. Allow: {WORKFLOW_PERMISSIONS.join(", ")}.</Text>;
+  // the workflow runs as its owner: without these Workflows authorization settings every investigation fails
+  const permList = <div className="pc-perms">{WORKFLOW_PERMISSIONS.map((p) => <code key={p} className="pc-code">{p}</code>)}</div>;
+  const permStep = <li className="pc-step">
+    <Text><b>Allow its permissions</b></Text>
+    <Text>The workflow runs as you. In Workflows, open <b>Settings</b> (gear icon) → <b>Authorization settings</b> and allow:</Text>
+    {permList}
+    <div><Button size="condensed" onClick={() => openApp("dynatrace.automations", "/workflows")}>Open Workflows</Button></div>
+    <Text className="pc-muted">Without them every investigation fails on its first query. If one cannot be allowed, ask an environment admin.</Text>
+  </li>;
   const handOver = (existingId?: string) => (<>
     <ol className="pc-steps">
       <li className="pc-step">
@@ -244,12 +263,12 @@ function WorkflowSetup({ wf, onChanged }: { wf: WorkflowState; onChanged: () => 
         <Text className="pc-muted">{existingId ? "With dtctl, from the folder with the file:" : "Or with dtctl, from the folder with the file:"}</Text>
         <div><code className="pc-code">{dtctlWorkflowCommand(existingId)}</code> <Button size="condensed" onClick={() => { void navigator.clipboard?.writeText(dtctlWorkflowCommand(existingId)); setCopied(true); }}>{copied ? "Copied" : "Copy"}</Button></div>
       </li>
+      {permStep}
       <li className="pc-step">
         <Text><b>Check again</b></Text>
         <div><Button onClick={() => void onChanged()}>Check again</Button></div>
       </li>
     </ol>
-    {perms}
   </>);
   if (wf.status === "checking") return <div className="pc-wf"><ProgressCircle size="small" aria-label="Checking the workflow" /><Text>Looking for the investigation workflow…</Text></div>;
   if (wf.status === "error") return <div className="pc-wf pc-wf--warn"><Text><b>Couldn't read workflows.</b> {wf.message}. The app needs automation:workflows:read.</Text></div>;
@@ -266,7 +285,8 @@ function WorkflowSetup({ wf, onChanged }: { wf: WorkflowState; onChanged: () => 
   return (
     <div className="pc-wf">
       <Text><b>Ready.</b> "Reasoning Canvas · SRE Agent investigation" v{wf.version}{wf.lastState ? ` · last run: ${wf.lastState.toLowerCase()}` : " · not run yet"}.</Text>
-      {perms}
+      {wf.lastState === "SUCCESS" ? <Text className="pc-muted">Its runs use your Workflows authorization settings: {WORKFLOW_PERMISSIONS.join(", ")}.</Text>
+        : <div className="pc-wf pc-wf--warn"><Text><b>{wf.lastState ? "The last run did not succeed." : "Before the first investigation:"}</b> the workflow runs as you. In Workflows → Settings → Authorization settings, allow:</Text>{permList}</div>}
       <div><Button onClick={() => openApp("dynatrace.automations", `/workflows/${wf.id}`)}>Open in Workflows</Button></div>
     </div>);
 }
