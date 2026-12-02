@@ -6,7 +6,7 @@ import { Modal } from "@dynatrace/strato-components/overlays";
 import { FormField, Label, Select, TextInput } from "@dynatrace/strato-components/forms";
 import { Paragraph, Text, Heading } from "@dynatrace/strato-components/typography";
 import { ToastContainer, showToast } from "@dynatrace/strato-components/notifications";
-import { DownloadIcon, PlayIcon, RefreshIcon } from "@dynatrace/strato-icons";
+import { DownloadIcon, RefreshIcon } from "@dynatrace/strato-icons";
 import { openApp } from "@dynatrace-sdk/navigation";
 import { resolveWorkflow, downloadWorkflow, dtctlWorkflowCommand, WORKFLOW_PERMISSIONS, WORKFLOW_TASKS, type WorkflowState } from "./workflow/workflow";
 import { WORKFLOW_VERSION } from "./workflow/version";
@@ -145,8 +145,6 @@ export function App() {
         </AppHeader.Navigation>
         <AppHeader.ActionItems>
           <AppHeader.ActionButton prefixIcon={<RefreshIcon />} onClick={() => void refresh()} aria-label="Refresh" showLabel={false}>Refresh</AppHeader.ActionButton>
-          <AppHeader.ActionButton prefixIcon={<PlayIcon />} onClick={() => { navigate(""); setTimeout(() => document.querySelector(".hs__sits")?.scrollIntoView({ behavior: "smooth", block: "start" }), 400);
-            showToast({ type: "info", title: "Pick what to ask", message: "Choose a situation, or tick up to 5 problems in the list below." }); }} >Ask the SRE Agent</AppHeader.ActionButton>
         </AppHeader.ActionItems>
         <AppHeader.Menus>
           <HelpMenu entries={{

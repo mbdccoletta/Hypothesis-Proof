@@ -2,7 +2,7 @@
   "environmentUrl": "https://<your-environment-id>.apps.dynatrace.com",
   "app": {
     "name": "Hypothesis Proof",
-    "version": "0.59.3",
+    "version": "0.59.4",
     "description": "Visual reasoning of SRE Agent and Assist analyses, with proof per step",
     "icon": "./assets/icon.svg",
     "id": "my.reasoning.canvas",
