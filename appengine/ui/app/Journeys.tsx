@@ -89,7 +89,8 @@ export function Journeys(props: { runs: Run[]; running: RunningInv[]; queue: Que
   // open right now, from Davis: the run only knows which problems were open when it was asked
   const [live, setLive] = useState<Set<string> | null>(null);
   useEffect(() => { let on = true; const ids = props.runs.flatMap((r) => (r.subject?.problems?.length ? r.subject.problems : [r.problem]).map(String));
-    openNow(ids).then((x) => on && setLive(x), () => on && setLive(null)); return () => { on = false; }; }, [props.runs]);
+    const starts: Record<string, string> = {}; for (const r of props.runs) { const ss = r.subject?.starts ?? {}; for (const [k, v] of Object.entries(ss)) if (v) starts[k] = String(v); if (r.problem_start) starts[String(r.problem)] = String(r.problem_start); }
+    openNow(ids, starts).then((x) => on && setLive(x), () => on && setLive(null)); return () => { on = false; }; }, [props.runs]);
   const [stop, setStop] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now()); // elapsed time of the running investigations
   useEffect(() => { if (!props.running.length) return; const t = setInterval(() => setNow(Date.now()), 15000); return () => clearInterval(t); }, [props.running.length]);
