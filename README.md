@@ -8,6 +8,10 @@ A Dynatrace AppEngine app that shows how the Dynatrace SRE Agent reached its roo
 - **Investigations**: each situation or problem sent to the SRE Agent, with its answer, how well the data confirms it, and whether the condition its suggested fixes target is still present.
 - **Investigation page**: Question, Answer (the agent's RCA), Reasoning (the hypotheses canvas with re-run evidence) and How to fix (suggested fixes with a check that re-runs their condition). Open questions the agent left can be asked again as a focused follow-up run.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Pull requests use a Conventional Commits title and need green CI and a code owner approval.
+
 ## Layout
 
 | Folder | What it holds |

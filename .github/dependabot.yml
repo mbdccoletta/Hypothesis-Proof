@@ -1,0 +1,21 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /appengine
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+    groups:
+      dynatrace:
+        patterns:
+          - "@dynatrace/*"
+          - "@dynatrace-sdk/*"
+  # Actions are pinned by commit SHA; without this entry the pins silently rot.
+  # Dependabot rewrites both the SHA and the trailing version comment.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
