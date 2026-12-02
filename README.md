@@ -36,4 +36,8 @@ Tests:
 node --test reliability/tests/*.test.mjs
 ```
 
-The investigation workflow is created from the app (Overview, "Set up") and runs the built-in Dynatrace SRE Agent. Analyses start only when someone asks; at most two run at a time.
+The investigation workflow runs the built-in Dynatrace SRE Agent. Custom apps cannot create workflows, so the app hands it over: on the Overview choose "Set up", download the workflow JSON and upload it in Workflows (or apply it with dtctl).
+
+The workflow runs as the user who owns it. Before the first investigation, open Workflows → Settings → Authorization settings and allow: `storage:events:read`, `storage:logs:read`, `storage:metrics:read`, `storage:spans:read`, `storage:entities:read`, `storage:buckets:read`, `storage:smartscape:read`, `document:documents:write`, `automation:workflows:read`. Without them every investigation fails on its first query; if one cannot be allowed, ask an environment admin.
+
+Analyses start only when someone asks; at most two run at a time.

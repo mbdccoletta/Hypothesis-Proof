@@ -544,3 +544,4 @@ html, body { height: 100%; overflow: hidden; }
 .hs__slodn { color: var(--dt-colors-text-critical-default, #f5636f); }
 .hs__sloup { color: var(--dt-colors-text-success-default, #2ab06f); }
 .hs__slonote { color: var(--dt-colors-text-warning-default, #e8a33d); }
+.pc-perms { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
