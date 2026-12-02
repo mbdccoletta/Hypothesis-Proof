@@ -1,0 +1,14 @@
+export const WEEK: number;
+export const REF_WEEKS: number;
+export function bucketFor(spanMs: number): number;
+export function bucketLabel(b: number): string;
+export function floorTo(t: number, b: number): number;
+export function countBy(times: number[], bucket: number): Map<number, number>;
+export type Band = { expected: number; low: number; high: number; refs: number };
+export type State = "above" | "below" | "within" | "none";
+export function bandAt(counts: Map<number, number>, t: number, weeks: Set<number>): Band | null;
+export function classify(actual: number, band: Band | null): State;
+export type Point = { t: number; actual: number; band: Band | null; state: State };
+export function profile(times: number[], refTimes: number[], from: number, to: number, bucket: number, weeks: Set<number>): Point[];
+export type Run = { state: "above" | "below"; from: number; to: number; actual: number; expected: number; excess: number; ratio: number };
+export function runs(points: Point[], bucket: number): Run[];

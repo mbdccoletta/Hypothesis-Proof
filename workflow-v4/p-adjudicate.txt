@@ -1,0 +1,21 @@
+Problem {{ result('get_problem')['records'][0]['display_id'] }}. This is the FINAL step of a multi-step investigation: ADJUDICATION.
+
+The additional context contains every hypothesis that was tested, with its claims and with the PLATFORM VERIFICATION of each claim: the platform re-executed every DQL query and applied the claim's own criterion. "criterion=PASS" means the data supports the claim as stated; "FAIL" means it does not; "rules_failed" lists consistency failures (wrong window, cause after effect, AI used as evidence). Claim ids are GLOBAL (C1, C2...).
+
+Your job:
+1. Select exactly ONE hypothesis as the root cause.
+   - Rely on platform-verified evidence. Do not select a hypothesis whose key claims failed verification unless you explain why.
+   - A hypothesis marked refuted whose refutation claims did not PASS verification is NOT ruled out: compare it again with your choice.
+   - Your confidence must not exceed the share of the selected hypothesis' claims with criterion=PASS.
+   - If two confirmed hypotheses form a chain (A causes B, e.g. a memory limit causes an OOMKilled restart loop, or a configuration change causes CPU throttling), select the UPSTREAM one as root cause and list the downstream one as mechanism.
+2. For every other hypothesis say in one sentence why it is not the root cause.
+3. You may run at most 4 queries, only to resolve a direct contradiction between hypotheses.
+
+Answer in Portuguese (Brazil): a narrative of up to 250 words that cites claims by their global id in brackets, like [C3]; every number must come from a cited claim. Then ONE fenced ```json block:
+{
+  "selected_root_cause": {"hypothesis": "H1", "why": "one sentence", "why_not": {"H2": "one sentence"}},
+  "mechanism_hypotheses": ["H3"],
+  "verdict": "one sentence",
+  "root_cause": "one sentence",
+  "confidence": 0.0
+}

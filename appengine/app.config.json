@@ -1,0 +1,84 @@
+{
+  "environmentUrl": "https://<your-environment-id>.apps.dynatrace.com",
+  "app": {
+    "name": "Hypothesis Proof",
+    "version": "0.59.3",
+    "description": "Visual reasoning of SRE Agent and Assist analyses, with proof per step",
+    "icon": "./assets/icon.svg",
+    "id": "my.reasoning.canvas",
+    "scopes": [
+      {
+        "name": "document:documents:read",
+        "comment": "Read the proofchain-run documents written by the Proof Chain workflow"
+      },
+      {
+        "name": "automation:workflows:read",
+        "comment": "Read the state of an SRE Agent workflow run started from the app"
+      },
+      {
+        "name": "automation:workflows:run",
+        "comment": "Start the SRE Agent investigation workflow for a problem the user picks"
+      },
+      {
+        "name": "storage:events:read",
+        "comment": "List recent Davis problems to choose one for a new investigation"
+      },
+      {
+        "name": "storage:buckets:read",
+        "comment": "Bucket metadata required by the DQL client"
+      },
+      {
+        "name": "storage:metrics:read",
+        "comment": "Golden signals and Kubernetes container metrics for the readiness check"
+      },
+      {
+        "name": "storage:spans:read",
+        "comment": "Outgoing calls of the affected services, to find their dependencies"
+      },
+      {
+        "name": "storage:logs:read",
+        "comment": "Check fix: re-run the log checks of a suggested fix to see if its condition is gone"
+      },
+      {
+        "name": "storage:entities:read",
+        "comment": "Resolve the Kubernetes cluster entity of a problem"
+      },
+      {
+        "name": "settings:objects:read",
+        "comment": "Read the effective anomaly detection settings the readiness check compares against"
+      },
+      {
+        "name": "settings:objects:write",
+        "comment": "Apply a readiness fix only after the user validates and confirms it"
+      },
+      {
+        "name": "storage:filter-segments:read",
+        "comment": "List platform segments for the Overview and Problems filters"
+      },
+      {
+        "name": "state:app-states:read",
+        "comment": "Read the investigation queue shared by the app's users"
+      },
+      {
+        "name": "state:app-states:write",
+        "comment": "Add and remove problems in the shared investigation queue"
+      },
+      {
+        "name": "state:user-app-states:read",
+        "comment": "Read the user's own investigation queue"
+      },
+      {
+        "name": "state:user-app-states:write",
+        "comment": "Keep the user's own investigation queue"
+      },
+      {
+        "name": "davis:analyzers:execute",
+        "comment": "Davis seasonal baseline for the incident behavior chart on the Overview"
+      },
+      {
+        "name": "storage:security.events:read",
+        "comment": "Open critical and high vulnerabilities, shown as Security situations on the Overview"
+      }
+    ]
+  }
+}

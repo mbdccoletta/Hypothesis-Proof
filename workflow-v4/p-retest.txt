@@ -1,0 +1,50 @@
+Problem {{ result('get_problem')['records'][0]['display_id'] }} ran from {{ result('get_problem')['records'][0]['event.start'] }} to {{ result('get_problem')['records'][0]['event.end'] }} (closed; use ABSOLUTE timeframes, ISO-8601 UTC). The symptoms started at {{ result('parse_triage')['symptoms_onset'] }}: {{ result('parse_triage')['symptom_summary'] }}
+
+RE-TEST. A previous test of this hypothesis concluded "{{ _.h.prev_status }}", but the platform re-executed your queries and could not validate the evidence behind that conclusion:
+{{ _.h.feedback }}
+Test the hypothesis again from scratch with valid queries. Do not reuse the queries listed above.
+
+This is one step of a multi-step investigation. Test ONLY this hypothesis:
+{{ _.h.id }} · {{ _.h.title }}
+Test plan from triage: {{ _.h.test_plan }}
+
+Use at most 15 tool calls and always keep steps to write the final answer.
+- Before each query, write the machine-readable criterion. Look for evidence FOR and AGAINST.
+- If a query returns zero rows, try one alternative source before concluding (for Kubernetes: dt.kubernetes.container.* metrics, Kubernetes events such as OOMKilled, BackOff, probe failures; Davis events; logs).
+- If the hypothesis is confirmed, go one level deeper and test WHY (who or what made the change; why the container restarts: OOMKilled and memory limit, exit code, failing probe).
+- If a change was reverted, test the counterfactual (did the symptom disappear after the revert?).
+- To refute, you need at least one claim of type refutation (verdict confirmed) whose criterion can be checked on that query's own output (the criterion field must exist in the result). A timing argument needs a query that returns the timestamps it compares.
+- Do not refute a hypothesis only because it explains part of the symptoms: keep status confirmed, set explains_symptoms false and say which symptom it does not explain.
+- Before using a metric in timeseries, confirm it exists: metrics | filter metric.key == "<key>" | limit 1. An empty result from a metric that does not exist is not evidence; find the right name with: metrics | filter contains(metric.key, "<word>") | fields metric.key | dedup metric.key | limit 20.
+- Decide: does this hypothesis, on its own, explain the symptoms and their start time?
+
+Answer in Portuguese (Brazil): up to 120 words, then ONE fenced ```json block:
+{
+  "hypothesis": "{{ _.h.id }}",
+  "status": "confirmed | refuted | inconclusive",
+  "explains_symptoms": true,
+  "why": "one sentence",
+  "steps": [ {"action": "one sentence", "outcome": "one sentence", "claim_ids": ["C1"]} ],
+  "claims": [ <claim objects, ids C1, C2... local to this hypothesis> ]
+}
+
+Claim object (use exactly these fields):
+{
+  "id": "C1",
+  "title": "max 40 characters",
+  "type": "observation | cause | mechanism | refutation | counterfactual | remediation",
+  "statement": "one testable sentence",
+  "verdict": "confirmed | refuted | inconclusive",
+  "confidence": 0.0,
+  "evidence_source": "metric | davis_event | k8s_event | log | span | topology | problem_record",
+  "evidence_dql": "the exact DQL you executed, with absolute from:/to:",
+  "timeframe": {"from": "ISO-8601", "to": "ISO-8601"},
+  "criterion": {"kind": "threshold | ratio | exists | absent", "field": "exact output field name", "aggregate": "max | min | avg | first | last | sum | count", "operator": "> | >= | < | <= | ==", "value": 0, "before": {"from": "ISO-8601", "to": "ISO-8601"}, "after": {"from": "ISO-8601", "to": "ISO-8601"}},
+  "observed": {"value": 0, "unit": "ms | % | millicores | MB | count | text", "text": "what you saw"},
+  "cause_time": "ISO-8601 or null",
+  "effect_onset": "ISO-8601 or null",
+  "depends_on": ["C0"]
+}
+Criterion semantics: threshold = aggregate(field) over the points inside the claim's timeframe vs value; ratio = aggregate(field in "after") / aggregate(field in "before") vs value; exists = at least value rows; absent = zero rows. For timeseries, "field" is the array column name.
+Evidence rules: every claim has evidence_dql you actually executed, with the claim's own absolute window inside the query. Never use output of Dynatrace Intelligence, Davis CoPilot, Assist or any AI as evidence (exclude events whose name contains "Dynatrace Intelligence"). Copy evidence_dql character by character from the query you ran: DQL strings use double quotes (never single quotes) and every query has absolute from:"...", to:"...". Cause and effect times come from the data (event.start or first anomalous point), never from record timestamps.
+

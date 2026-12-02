@@ -1,0 +1,13 @@
+export type ProblemRow = { id: string; eventId?: string; name: string; category: string; status: string; start: string; end: string | null; users: number | null; affected: string[]; rootCause: string | null; rootCauseName: string | null; impact?: string[]; sev?: number | null; related?: string[]; relatedIds?: string[]; namespaces?: string[]; workloads?: string[]; clusters?: string[]; tags?: string[]; affectedNames?: string[]; affectedTypes?: string[] };
+export type Ranked = { key: string; latest: ProblemRow; occurrences: ProblemRow[]; count: number; active: boolean; durationMin: number; users: number; entities: number; score: number; parts: Record<string, number>; engine: { engine: "Assist" | "SRE Agent"; reason: string }; level: string; sevNum: number | null; severity: string; category: string; impact: Impact; rank: number };
+export type Impact = "Application" | "Synthetic" | "Services" | "Infrastructure" | "Environment" | "Not set";
+export const IMPACT_ORDER: Impact[];
+export function topImpact(list: string[] | undefined): Impact;
+export const SEVERITY_ORDER: string[];
+export const SEVERITY_NAME: Record<string, string>;
+export const SEV_NAME: Record<number, string>;
+export function isCritical(level: string): boolean;
+export const CATEGORY_WEIGHT: Record<string, number>;
+export function rankProblems(rows: ProblemRow[], now?: number, opts?: { single?: boolean }): Ranked[];
+export function suggestEngine(p: ProblemRow, ents: number): { engine: "Assist" | "SRE Agent"; reason: string };
+export function explainScore(g: Ranked): string;

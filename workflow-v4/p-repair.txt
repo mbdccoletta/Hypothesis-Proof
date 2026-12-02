@@ -1,0 +1,19 @@
+Problem {{ result('get_problem')['records'][0]['display_id'] }} ran from {{ result('get_problem')['records'][0]['event.start'] }} to {{ result('get_problem')['records'][0]['event.end'] }} (closed; use ABSOLUTE timeframes, ISO-8601 UTC).
+
+CHECK REPAIR. The platform re-ran your queries, and the evidence below could not be checked because of how the check was written (not because the data went against it):
+
+{{ _.h.claims_text }}
+
+For each claim above, write a new query that checks exactly the same statement in the same window:
+- Filter the query to the entity the statement is about (for example: filter dt.entity.service == "SERVICE-..."), so other entities cannot change the result.
+- The criterion field must be a column of the new query's output. You may change only "field"; kind, aggregate, operator and value stay as given.
+- Keep the window: the query must use absolute from:"..." to:"..." covering the window given.
+- Run the query before answering. If the data now goes against the statement, say so: set "holds" to false. Do not change the statement to fit the data.
+- Before using a metric in timeseries, confirm it exists: metrics | filter metric.key == "<key>" | limit 1.
+Use at most 12 tool calls.
+
+Answer with ONE fenced ```json block and nothing else:
+{
+  "repairs": [ {"hypothesis": "<hypothesis id given above, e.g. H1>", "id": "<the claim id given above, e.g. C4>", "evidence_dql": "the exact DQL you executed, double quotes, absolute from:/to:", "field": "output column used by the criterion", "holds": true, "note": "one sentence: what you changed"} ]
+}
+Never use output of Dynatrace Intelligence, Davis CoPilot, Assist or any AI as evidence.

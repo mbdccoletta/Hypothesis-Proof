@@ -1,0 +1,41 @@
+{
+  "name": "reasoning-canvas",
+  "version": "0.1.0",
+  "description": "Reasoning Canvas: visual reasoning of SRE Agent and Assist analyses, with platform proof per step",
+  "private": true,
+  "scripts": {
+    "start": "dt-app dev",
+    "build": "dt-app build --optimize",
+    "deploy": "dt-app deploy",
+    "typecheck": "tsc --noEmit -p ui",
+    "lint": "eslint ui"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@dynatrace-sdk/app-environment": "^1.1.4",
+    "@dynatrace-sdk/client-automation": "^8.10.0",
+    "@dynatrace-sdk/client-classic-environment-v2": "^11.0.0",
+    "@dynatrace-sdk/client-davis-copilot": "^2.1.1",
+    "@dynatrace-sdk/client-document": "^1.30.0",
+    "@dynatrace-sdk/client-query": "^1.27.0",
+    "@dynatrace-sdk/navigation": "^2.2.0",
+    "@dynatrace-sdk/react-hooks": "^1.14.2",
+    "@dynatrace/strato-components": "^3.15.1",
+    "@dynatrace/strato-components-preview": "^3.4.1",
+    "@dynatrace/strato-design-tokens": "^1.8.0",
+    "@dynatrace/strato-icons": "^2.6.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.20",
+    "@types/react-dom": "^18.3.5",
+    "dt-app": "^1.14.1",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.71.1"
+  }
+}

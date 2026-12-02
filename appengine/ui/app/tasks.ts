@@ -1,0 +1,3 @@
+/** Plain names for the investigation workflow tasks, shown while an investigation runs. */
+export const TASKS: Record<string, string> = { get_problem: "reading the problem", triage: "triage", parse_triage: "reading the triage", test_h: "testing hypotheses", find_failed: "checking tests", test_h2: "retrying", verify_all: "platform re-running the queries", find_weak: "looking for unproven ruling-outs", test_h3: "re-testing hypotheses", verify_final: "final verification", adjudicate: "selecting the cause", adjudicate2: "selecting the cause (fallback)", assemble: "writing the document" };
+export const taskLabel = (t: string) => TASKS[t] ?? t;

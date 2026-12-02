@@ -1,0 +1,37 @@
+Problem {{ result('get_problem')['records'][0]['display_id'] }} (event.id {{ result('get_problem')['records'][0]['event.id'] }}) ran from {{ result('get_problem')['records'][0]['event.start'] }} to {{ result('get_problem')['records'][0]['event.end'] }}. It is closed: use ABSOLUTE timeframes (ISO-8601 UTC).
+
+This is STEP 1 of a multi-step investigation: TRIAGE ONLY. Use at most 10 tool calls and always keep steps to write the final answer.
+
+1. Establish the SYMPTOMS with evidence: what is observed and when it really started (first anomalous data point). One claim per symptom, type "observation".
+2. List 4 to 6 COMPETING candidate ROOT-CAUSE hypotheses. They must be mutually exclusive and each must be able to explain the symptoms on its own. Cover different categories: configuration or deployment change; load increase; slow dependency; resource limit or saturation (CPU throttling, memory, OOMKilled); crash or restart loop; code regression or new image; infrastructure or network. Prefer hypotheses suggested by what you saw (Davis events, Kubernetes events, logs). Symptoms are NOT hypotheses.
+3. For each hypothesis write a short test plan: which data would confirm it and which would refute it.
+Do NOT test the hypotheses in this step.
+
+Answer in Portuguese (Brazil): two or three sentences, then ONE fenced ```json block:
+{
+  "symptoms_onset": "ISO-8601",
+  "symptom_summary": "one sentence",
+  "symptom_claims": [ <claim objects, ids S1, S2...> ],
+  "hypotheses": [ {"id": "H1", "title": "max 40 characters", "category": "config | load | dependency | resource | crash | code | infra", "test_plan": "two sentences"} ]
+}
+
+Claim object (use exactly these fields):
+{
+  "id": "C1",
+  "title": "max 40 characters",
+  "type": "observation | cause | mechanism | refutation | counterfactual | remediation",
+  "statement": "one testable sentence",
+  "verdict": "confirmed | refuted | inconclusive",
+  "confidence": 0.0,
+  "evidence_source": "metric | davis_event | k8s_event | log | span | topology | problem_record",
+  "evidence_dql": "the exact DQL you executed, with absolute from:/to:",
+  "timeframe": {"from": "ISO-8601", "to": "ISO-8601"},
+  "criterion": {"kind": "threshold | ratio | exists | absent", "field": "exact output field name", "aggregate": "max | min | avg | first | last | sum | count", "operator": "> | >= | < | <= | ==", "value": 0, "before": {"from": "ISO-8601", "to": "ISO-8601"}, "after": {"from": "ISO-8601", "to": "ISO-8601"}},
+  "observed": {"value": 0, "unit": "ms | % | millicores | MB | count | text", "text": "what you saw"},
+  "cause_time": "ISO-8601 or null",
+  "effect_onset": "ISO-8601 or null",
+  "depends_on": ["C0"]
+}
+Criterion semantics: threshold = aggregate(field) over the whole result vs value; ratio = aggregate(field in "after") / aggregate(field in "before") vs value; exists = at least value rows; absent = zero rows. For timeseries, "field" is the array column name.
+Evidence rules: every claim has evidence_dql you actually executed, with the claim's own absolute window inside the query. Never use output of Dynatrace Intelligence, Davis CoPilot, Assist or any AI as evidence (exclude events whose name contains "Dynatrace Intelligence"). Cause and effect times come from the data (event.start or first anomalous point), never from record timestamps.
+
