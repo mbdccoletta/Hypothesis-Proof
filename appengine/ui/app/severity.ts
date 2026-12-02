@@ -14,7 +14,7 @@ export function reassessment(g: Ranked, run: Run | null): Reassessed | null {
   }
   const s = run?.severity;
   if (!s || run?.problem !== g.latest.id || !["raise", "lower", "set"].includes(s.change) || !SEV_NAME[s.assessed]) return null;
-  return { from: g.level, to: SEV_NAME[s.assessed], toNum: Number(s.assessed), change: s.change, why: String(s.why ?? "").replace(/\s*\[(?:[CF]\d+(?:\s*,\s*)?)+\]/g, "").replace(/\s+([,.;])/g, "$1"),
+  return { from: g.level, to: SEV_NAME[s.assessed], toNum: Number(s.assessed), change: s.change, why: String(s.why ?? "").replace(/\s*\[(?:[CFH]\d+(?:\s*[–—-]\s*[CFH]?\d+)?(?:\s*[,;]\s*|\s+and\s+)?)+\]/g, "").replace(/\s+([,.;])/g, "$1"),
     cited: (s.claim_ids ?? []).length, confirmed: (s.supported_by ?? []).length };
 }
 /** Wording for the data behind a reassessment, in the trust-seal words used elsewhere. */

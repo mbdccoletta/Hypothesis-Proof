@@ -35,7 +35,9 @@ export default async function ({ execution_id }) {
     hypotheses.push({ id: h.id, title: h.title, category: h.category, status: r.status || "inconclusive", explains_symptoms: r.explains_symptoms, why: r.why || "", claim_ids: cl.map((c) => c.id), attempt: r.attempt,
       ...(prevStatus[h.id] ? { retested: { prev_status: prevStatus[h.id].prev_status, feedback: prevStatus[h.id].feedback, done: r.attempt === 3 } } : {}) });
   }
-  const verified = []; for (let i = 0; i < claims.length; i += 5) verified.push(...(await Promise.all(claims.slice(i, i + 5).map(verifyClaim))));
+  const prior = priorChecks(((await taskResult(execution_id, "verify_all")).result ?? {}).claims);
+  const verified = []; for (let i = 0; i < claims.length; i += 5) verified.push(...(await Promise.all(claims.slice(i, i + 5).map((c) => verifyOrReuse(c, prior)))));
+  log("reuse", { reused: verified.filter((c) => c.reused_from).length, checked: verified.filter((c) => !c.reused_from).length });
   const adj = hypotheses.map((h) => ({ id: h.id, title: h.title, status: h.status, explains_symptoms: h.explains_symptoms, why: h.why,
     claims: verified.filter((c) => c.hypothesis === h.id).map((c) => ({ id: c.id, type: c.type, verdict: c.verdict, title: c.title, statement: c.statement, observed: c.observed?.text, criterion: c.verification?.criterion_eval?.result ?? c.verification?.state, measured: c.verification?.criterion_eval?.detail, rows_failed: undefined, rules_failed: (c.checks || []).filter((k) => k.result === "FAIL").map((k) => k.rule) })) }));
   const symptoms = verified.filter((c) => c.hypothesis === "SYMPTOM").map((c) => ({ id: c.id, title: c.title, observed: c.observed?.text, criterion: c.verification?.criterion_eval?.result }));

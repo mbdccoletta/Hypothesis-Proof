@@ -39,7 +39,7 @@ export async function loadRuns(limit = 25): Promise<{ runs: Run[]; skipped: numb
       if (/triagem|verificação/i.test(String(r.pipeline ?? ""))) return null; // earlier Portuguese runs: kept in the environment, not shown while the app is English-only
       r.document_id = d.id;
       // the agent cites its evidence as [C11] or [F2] inside the cause text; people read the evidence by name elsewhere
-      if (typeof r.root_cause === "string") r.root_cause = r.root_cause.replace(/\s*\[(?:[CF]\d+(?:\s*,\s*)?)+\]/g, "").replace(/\s+([.,;])/g, "$1").trim();
+      if (typeof r.root_cause === "string") r.root_cause = r.root_cause.replace(/\s*\[(?:[CFH]\d+(?:\s*[–—-]\s*[CFH]?\d+)?(?:\s*[,;]\s*|\s+and\s+)?)+\]/g, "").replace(/\s+([.,;])/g, "$1").trim();
       localizeRunText(r);
       if (r.subject?.mode === "situation" && typeof r.problem_name === "string") r.problem_name = r.problem_name.replace(/^Joint investigation/, "Situation analysis");
       return r;
@@ -145,9 +145,22 @@ export async function loadProblemRows(scope: Scope = DEFAULT_SCOPE): Promise<Ran
 }
 /** The problem record Assist explains from: title, category, times, root cause, affected entities and Davis' own description. */
 /** Which of these problems are open right now (Davis status today, not when they were investigated). */
-export async function openNow(ids: string[]): Promise<Set<string>> {
+export async function openNow(ids: string[], startOf: Record<string, string> = {}): Promise<Set<string>> {
   const ps = [...new Set(ids.filter((x) => /^P-\d+$/.test(x)))]; if (!ps.length) return new Set();
-  const rows = await dql(`fetch dt.davis.problems, from:now()-90d | filter in(display_id, array(${ps.map((x) => `"${x}"`).join(",")})) | summarize s = takeLast(event.status), by:{display_id}`, 1000);
+  // the latest status of a problem is in its newest record: the last 7 days hold it for every problem updated since,
+  // and only the ids not seen there need the 90-day read, which costs about ten times more
+  const byIds = (ids: string[], days: number) => dql(`fetch dt.davis.problems, from:now()-${days}d | filter in(display_id, array(${ids.map((x) => `"${x}"`).join(",")})) | summarize s = takeLast(event.status), by:{display_id}`, 1000);
+  // widen the window only for the ids not found yet: 7 days, then from the earliest known start (or 30 days), then 90 days.
+  // A problem's newest record is in the first window that has any of its records, so the status is the same as one 90-day read.
+  const rows: any[] = []; let rest = ps;
+  for (const step of [7, -1, 90]) {
+    if (!rest.length) break;
+    const st = rest.map((x) => Date.parse(startOf[x] ?? "")), known = !st.some((t) => isNaN(t));
+    const days = step > 0 ? step : known ? Math.min(90, Math.max(8, Math.ceil((Date.now() - Math.min(...st)) / 864e5) + 1)) : 30;
+    const got = await byIds(rest, days), seen = new Set(got.map((r) => String(r.display_id)));
+    rows.push(...got); rest = rest.filter((x) => !seen.has(x));
+    if (step === -1 && known) break; // nothing older than its start can hold a record of it
+  }
   return new Set(rows.filter((r) => r.s === "ACTIVE").map((r) => String(r.display_id)));
 }
 

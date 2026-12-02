@@ -88,6 +88,24 @@ function scopeOff(c) {
   const seen = c.verification?.entities || []; if (!named.size || !seen.length) return null;
   const other = seen.filter((x) => !named.has(x)); return other.length ? { named: [...named], other } : null;
 }
+// verify_final re-checks every claim; a claim it already checked in verify_all, unchanged and with a fixed window that had
+// already closed, gives the same records, so its check is reused instead of scanning the same data again
+const claimKey = (c) => JSON.stringify([String(c.evidence_dql || "").trim(), c.criterion ?? null, c.timeframe ?? null, c.verdict ?? null, c.type ?? null, c.effect_onset ?? null, c.cause_time ?? null]);
+const fixedWindow = (q) => /from\s*:\s*"[^"]+"/.test(q) && /to\s*:\s*"[^"]+"/.test(q) && !/now\s*\(/i.test(q);
+function priorChecks(verified) {
+  const m = new Map();
+  for (const v of verified || []) { const q = String(v.evidence_dql || "");
+    // a check that hit the scan limit read only part of the data, and another run can read a different part: run it again
+    const capped = Number(v.verification.scanned_bytes ?? 0) >= SCAN_LIMIT_GB * 1e9;
+    if (!v.verification || capped || !fixedWindow(q) || (v.checks || []).some((k) => k.rule === "DQL_WINDOW_CLOSED" && k.result === "FAIL")) continue;
+    m.set(claimKey(v), v); }
+  return m;
+}
+async function verifyOrReuse(c, prior) {
+  const old = prior?.get(claimKey(c));
+  if (!old) return verifyClaim(c);
+  return { ...c, verification: old.verification, checks: old.checks, reused_from: "verify_all" };
+}
 async function verifyClaim(c) {
   const q = (c.evidence_dql || "").trim(); const checks = []; let v;
   if (!q || q.toLowerCase() === "none") v = { state: "NO_EVIDENCE" };
@@ -203,7 +221,9 @@ export default async function ({ execution_id }) {
     hypotheses.push({ id: h.id, title: h.title, category: h.category, status: r.status || "inconclusive", explains_symptoms: r.explains_symptoms, why: r.why || "", claim_ids: cl.map((c) => c.id), attempt: r.attempt,
       ...(prevStatus[h.id] ? { retested: { prev_status: prevStatus[h.id].prev_status, feedback: prevStatus[h.id].feedback, done: r.attempt === 3 } } : {}) });
   }
-  const verified = []; for (let i = 0; i < claims.length; i += 5) verified.push(...(await Promise.all(claims.slice(i, i + 5).map(verifyClaim))));
+  const prior = priorChecks(((await taskResult(execution_id, "verify_all")).result ?? {}).claims);
+  const verified = []; for (let i = 0; i < claims.length; i += 5) verified.push(...(await Promise.all(claims.slice(i, i + 5).map((c) => verifyOrReuse(c, prior)))));
+  log("reuse", { reused: verified.filter((c) => c.reused_from).length, checked: verified.filter((c) => !c.reused_from).length });
   const adj = hypotheses.map((h) => ({ id: h.id, title: h.title, status: h.status, explains_symptoms: h.explains_symptoms, why: h.why,
     claims: verified.filter((c) => c.hypothesis === h.id).map((c) => ({ id: c.id, type: c.type, verdict: c.verdict, title: c.title, statement: c.statement, observed: c.observed?.text, criterion: c.verification?.criterion_eval?.result ?? c.verification?.state, measured: c.verification?.criterion_eval?.detail, rows_failed: undefined, rules_failed: (c.checks || []).filter((k) => k.result === "FAIL").map((k) => k.rule) })) }));
   const symptoms = verified.filter((c) => c.hypothesis === "SYMPTOM").map((c) => ({ id: c.id, title: c.title, observed: c.observed?.text, criterion: c.verification?.criterion_eval?.result }));

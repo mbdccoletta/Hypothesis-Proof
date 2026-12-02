@@ -178,7 +178,7 @@ function smapWires(){const box=document.getElementById('smap');if(!box||!A.situa
    if(same){const lx=Math.min(a.left,b.left)-R.left,sx=a.left-R.left,ex=lx-2,o=36;cx=lx-o;
     p.setAttribute('d',`M ${sx} ${y1} C ${sx-o} ${y1}, ${ex-o} ${y2}, ${ex} ${y2}`);}
    else p.setAttribute('d',`M ${x1} ${y1} C ${x1+dx} ${y1}, ${x2-dx} ${y2}, ${x2} ${y2}`);p.setAttribute('class','w '+(ok?'w--ok':'w--open'));p.setAttribute('marker-end',ok?'url(#smarrow-ok)':'url(#smarrow-open)');svg.appendChild(p);
-   const chip=document.createElement('span');chip.className='smap__chip '+(ok?'smap__chip--ok':'');chip.textContent=ok?'confirmed by data':'not re-checked';chip.title=String(c.how||'').replace(/\s*\[(?:[CF]\d+(?:\s*,\s*)?)+\]/g,'');
+   const chip=document.createElement('span');chip.className='smap__chip '+(ok?'smap__chip--ok':'');chip.textContent=ok?'confirmed by data':'not re-checked';chip.title=String(c.how||'').replace(/\s*\[(?:[CFH]\d+(?:\s*[–—-]\s*[CFH]?\d+)?(?:\s*[,;]\s*|\s+and\s+)?)+\]/g,'');
    chip.style.left=`${cx}px`;chip.style.top=`${cy}px`;box.appendChild(chip)})};
  draw();if(window.ResizeObserver){if(box._ro)box._ro.disconnect();box._ro=new ResizeObserver(draw);box._ro.observe(box)}}
 const fmtT=s=>s?dt(s):'—';
@@ -271,7 +271,7 @@ function ctxSignals(){const F=A.context_signals||A.davis_facts||[];if(!F.length)
 const HYPW=/\bH\d+\b|hypothes|hipótes|hipotes|ruled[ -]out|refuted|descartad|not the root cause|não é a causa|key claims?|\bclaims?\b|verification|verificad|passing|absence of (data|evidence)|not evidence of|a correlate|not a driver|alternative|inconclusive/i;
 /** Evidence ids the agent cites inline ("(H1 symptoms / C2, C3)", "C7, C8 and C9"): bookkeeping, not part of the cause. */
 const STATUS=/\b(PASS|FAIL|FAILED|NOT_EVALUABLE)\b/;
-const REFS=t=>t.replace(/\s*\((?=[^()]*\b[CHF]\d+\b)[^()]*\)/g,'').replace(/\b[CF]\d+(?:\s*(?:,|and|e|&|\/)\s*[CF]\d+)*\b/g,'').replace(/\s+([,.;:])/g,'$1').replace(/\(\s*\)/g,'').replace(/ {2,}/g,' ');
+const REFS=t=>t.replace(/\s*\((?=[^()]*\b[CHF]\d+\b)[^()]*\)/g,'').replace(/\b[CFH]\d+(?:\s*(?:,|and|e|&|\/|–|—|-)\s*[CFH]?\d+)*\b/g,'').replace(/\s+([,.;:])/g,'$1').replace(/\(\s*\)/g,'').replace(/ {2,}/g,' ');
 const OFFSEC=/hypothes|hipótes|ruled|descart|alternativ|other cause|outras causas|severity|severidade/i;
 function rcaOnly(md){
  const out=[];let skip=false;
@@ -286,7 +286,7 @@ function rcaOnly(md){
  }
  return out.join('\n\n').trim();
 }
-function ansText(){const clean=t=>String(t||'').replace(/\s*\[(?:[CF]\d+(?:\s*,\s*)?)+\]/g,'').replace(/\s+([,.;])/g,'$1').trim();
+function ansText(){const clean=t=>String(t||'').replace(/\s*\[(?:[CFH]\d+(?:\s*[–—-]\s*[CFH]?\d+)?(?:\s*[,;]\s*|\s+and\s+)?)+\]/g,'').replace(/\s+([,.;])/g,'$1').trim();
  let n=String(A.narrative||'');const k=n.indexOf('\n---');if(k>=0&&k<600)n=n.slice(k+4);n=n.replace(/^\s*(?:I'll|I will|Let me|Com base|Vou)[^\n]*\n+/i,'');
  return {why:rcaOnly(clean(A.selected_root_cause?.why||A.root_cause||'')),narrative:rcaOnly(clean(n)).replace(/^#{1,4}\s+/gm,'##### '),fold:A.subject?.mode==='situation'&&!!A.situation}}
 function simplePage(){
@@ -314,7 +314,7 @@ function simplePage(){
  const nCtx=(A.context_signals||A.davis_facts||[]).length;
  // situation analysis: what is happening to the application as a whole, as the SRE Agent concluded, with the platform evidence behind each link
  const S=A.subject?.mode==='situation'?A.situation:null;
- const sStrip=t=>String(t||'').replace(/\s*\[(?:[CF]\d+(?:\s*,\s*)?)+\]/g,'').replace(/\s+([,.;])/g,'$1');
+ const sStrip=t=>REFS(String(t||'')).replace(/\s*\[(?:[CFH]\d+(?:\s*[–—-]\s*[CFH]?\d+)?(?:\s*[,;]\s*|\s+and\s+)?)+\]/g,'').replace(/\s+([,.;])/g,'$1');
  const sitReport=()=>{if(!S)return A.subject?.mode==='situation'?`<div class="sp__lbl">Situation</div><p class="muted">The SRE Agent gave no situation summary in this run. The evidence below is still available.</p>`:'';
   const P=S.problems||{},ids=(A.subject?.problems||[]).filter(x=>P[x]);
   // the chain decides first (a problem that leads to another is an origin, one that is reached is an effect); the agent's role text only when the chain is silent
@@ -327,7 +327,7 @@ function simplePage(){
   const card=(id,k)=>{const e=P[id]||{};return `<div class="scard scard--${k}${!CH.length&&/origin/i.test(e.role||'')?' scard--origin':''}" data-sid="${esc(id)}">
     <div class="scard__top">${e.severity_name?st(e.severity_name,sevCls(e.severity_name)):'<span class="muted">Severity not set</span>'}<span class="scard__id num">${esc(id)}</span>${O[id]?'<span class="scard__open">Open</span>':''}</div>
     ${N[id]?`<div class="scard__name" title="${esc(N[id])}">${esc(cut(N[id],56))}</div>`:''}
-    <div class="scard__meta">${T[id]?`started ${esc(when(T[id]))} · `:''}${esc(CH.length?(k==='origin'?'origin':k==='effect'?'effect':'independent'):cut(e.role||'separate',40))}</div></div>`};
+    <div class="scard__meta">${T[id]?`started ${esc(when(T[id]))} · `:''}${esc(CH.length?(k==='origin'?'origin':k==='effect'?'effect':'independent'):cut(REFS(String(e.role||'separate')),40))}</div></div>`};
   const byStart=xs=>[...xs].sort((a,b)=>(Date.parse(T[a])||0)-(Date.parse(T[b])||0));
   const lanes=(col.origin.length||col.effect.length)?`<div class="smap__lane">
      <div class="smap__col"><div class="smap__hd">Origin</div>${byStart(col.origin).map(id=>card(id,'origin')).join('')||'<p class="muted">No origin identified</p>'}</div>
@@ -341,7 +341,7 @@ function simplePage(){
    <div class="sp__sit"><p class="sp__sitsum">${esc(sStrip(S.summary||''))} ${seal}</p>${S.impact?`<p class="muted"><b>Impact:</b> ${esc(sStrip(S.impact))}</p>`:''}${svg}
    ${(S.chain||[]).length?`<ul class="sp__list sp__list--plain">${S.chain.map(c=>`<li><span aria-hidden="true">${(c.supported_by||[]).length?'→':'⇢'}</span><div><b>${esc(c.from)} → ${esc(c.to)}</b><span class="muted">${esc(sStrip(c.how||''))}${(c.supported_by||[]).length?' · confirmed by data':' · not re-checked automatically'}</span></div></li>`).join('')}</ul>`:''}
    ${(S.actions||[]).length?`<div class="sp__lbl">What to do first</div><ol class="sp__acts">${S.actions.sort((a,b)=>a.order-b.order).map(a=>`<li>${esc(sStrip(a.action))}${a.problems.length?` <span class="muted">(${esc(a.problems.join(', '))})</span>`:''}</li>`).join('')}</ol>`:''}
-   <div class="sp__lbl">Each problem</div><ul class="sp__list sp__list--plain">${ids.map(id=>{const e=P[id];return `<li><span aria-hidden="true">${kind(id)==='origin'?'◆':kind(id)==='effect'?'▲':'○'}</span><div><b>${esc(id)} · ${esc(e.role||kind(id))}${e.severity_name?' · '+esc(e.severity_name):''}</b><span class="muted">${esc(sStrip(e.why||''))}</span></div>${inv&&kind(id)!=='effect'?`<button class="sp__q" data-inv-alone="${esc(id)}" title="A full root-cause analysis of this problem on its own">Investigate alone</button>`:''}</li>`}).join('')}</ul>
+   <div class="sp__lbl">Each problem</div><ul class="sp__list sp__list--plain">${ids.map(id=>{const e=P[id];return `<li><span aria-hidden="true">${kind(id)==='origin'?'◆':kind(id)==='effect'?'▲':'○'}</span><div><b>${esc(id)} · ${esc(REFS(String(e.role||kind(id))))}${e.severity_name?' · '+esc(e.severity_name):''}</b><span class="muted">${esc(sStrip(e.why||''))}</span></div>${inv&&kind(id)!=='effect'?`<button class="sp__q" data-inv-alone="${esc(id)}" title="A full root-cause analysis of this problem on its own">Investigate alone</button>`:''}</li>`}).join('')}</ul>
    ${(S.open_questions||[]).length?`<div class="sp__lbl">Still open</div><ul class="sp__list sp__list--plain">${S.open_questions.map((q,i)=>{const t=oqTopic(q);return `<li><span aria-hidden="true">?</span><div><span>${esc(sStrip(q))}</span><div class="sp__oqa">${hasApi('followUp')?`<button class="btn btn--sm" data-oq="${i}" data-oqk="agent"${' title="A new SRE Agent run on the same problems, focused on this question"'}>Ask the SRE Agent</button>`:''}${hasApi('continueInAssist')?`<button class="btn btn--sm" data-oq="${i}" data-oqk="assist">Ask Assist</button>`:''}${t&&(t.k==='alert'||hasApi('openNotebook'))?`<a class="lnk" href="#" data-oq="${i}" data-oqk="${t.k}">${t.label}</a>`:''}</div></div></li>`}).join('')}</ul>`:''}</div>`};
  const sitText=()=>{if(!S)return '';const P=S.problems||{};const L=[`Situation report · ${A.problem} · ${A.created_at||''}`,`Problems: ${(A.subject?.problems||[]).join(', ')}`,'',sStrip(S.summary||''),S.impact?`Impact: ${sStrip(S.impact)}`:'','','Chain:'];
   (S.chain||[]).forEach(c=>L.push(`  ${c.from} -> ${c.to}: ${sStrip(c.how||'')}${(c.supported_by||[]).length?' (confirmed by data)':' (not re-checked automatically)'}`));if(!(S.chain||[]).length)L.push('  no link between the problems');
@@ -430,7 +430,7 @@ function leftTab(k){document.querySelectorAll('.itabs button[data-tab]').forEach
    // map of the agent's conclusion: one node per problem (in the order asked), an arrow for "caused by", a line between problems that share a cause
    // map of the agent's conclusion, read top-down: each cause, the problems it explains (origin before its effects, with how one led to the other), then the problems with a separate cause
    const relMap=()=>{const ids=(A.subject?.problems||[]).filter(x=>R.problems?.[x]);if(ids.length<2)return '';
-    const P=R.problems,HYx=Object.fromEntries((A.hypotheses||[]).map(h=>[h.id,h])),clean=t=>String(t||'').replace(/\s*\[(?:[CF]\d+(?:\s*,\s*)?)+\]/g,'').replace(/\s+([,.;])/g,'$1').trim();
+    const P=R.problems,HYx=Object.fromEntries((A.hypotheses||[]).map(h=>[h.id,h])),clean=t=>String(t||'').replace(/\s*\[(?:[CFH]\d+(?:\s*[–—-]\s*[CFH]?\d+)?(?:\s*[,;]\s*|\s+and\s+)?)+\]/g,'').replace(/\s+([,.;])/g,'$1').trim();
     const links=[];ids.forEach(id=>{const m=String(P[id].role||'').match(/(?:caused by|effect of)\s+(P-\d+)/i);if(m&&ids.includes(m[1]))links.push({a:m[1],b:id})});
     (A.situation?.chain||[]).forEach(c=>{if(ids.includes(c.from)&&ids.includes(c.to)){const l=links.find(x=>x.a===c.from&&x.b===c.to);if(l)Object.assign(l,{how:c.how,ok:(c.claim_ids||[]).length&&(c.claim_ids||[]).every(i=>(c.supported_by||[]).includes(i))});else links.push({a:c.from,b:c.to,how:c.how,ok:(c.claim_ids||[]).length&&(c.claim_ids||[]).every(i=>(c.supported_by||[]).includes(i))})}});
     // groups: one per cause (hypothesis); a problem without one is its own group
@@ -453,8 +453,8 @@ function leftTab(k){document.querySelectorAll('.itabs button[data-tab]').forEach
        <div class="rm__cause"><span class="rm__clbl">Cause</span><span class="rm__ct" title="${esc(h?clean(h.title):'')}">${esc(h?cut(clean(h.title).replace(/\s*\((?:P-\d+(?:,\s*)?)+(?:\s*only)?\)/g,''),48):'Not stated')}</span>${hs?` ${st(hs[0],hs[1])}`:''}</div>
        <div class="rm__flow">${body}</div></section>`}).join('');
     return `<div class="rm" role="img" aria-label="Relationship map as the SRE Agent concluded">${out}</div>`};
-   const map=relMap();return `<div class="ans__lbl">Relationship</div><p class="ans__p"><b>${esc(word)}</b>${seal?' '+st(seal[0],seal[1]):''}</p>${map}${!map&&R.why?`<p class="ans__p">${esc(cut(String(R.why).replace(/\s*\[(?:[CF]\d+(?:\s*,\s*)?)+\]/g,'').replace(/\s+([,.;])/g,'$1'),300))}</p>`:''}
-    ${!map&&per.length?`<ul class="ans__list">${per.map(([pid,e])=>`<li><div class="ans__item" style="cursor:default"><span class="ans__mk">${markInline(/independent/i.test(e.role||'')?'neutral':'good')}</span><span><span class="ans__t">${esc(pid)} · ${esc(e.role||'role not stated')}${e.severity_name?` · ${esc(e.severity_name)}`:''}</span>${e.why?`<span class="ans__s">${esc(cut(String(e.why).replace(/\s*\[(?:[CF]\d+(?:\s*,\s*)?)+\]/g,''),140))}</span>`:''}</span></div></li>`).join('')}</ul>`:''}
+   const map=relMap();return `<div class="ans__lbl">Relationship</div><p class="ans__p"><b>${esc(word)}</b>${seal?' '+st(seal[0],seal[1]):''}</p>${map}${!map&&R.why?`<p class="ans__p">${esc(cut(String(R.why).replace(/\s*\[(?:[CFH]\d+(?:\s*[–—-]\s*[CFH]?\d+)?(?:\s*[,;]\s*|\s+and\s+)?)+\]/g,'').replace(/\s+([,.;])/g,'$1'),300))}</p>`:''}
+    ${!map&&per.length?`<ul class="ans__list">${per.map(([pid,e])=>`<li><div class="ans__item" style="cursor:default"><span class="ans__mk">${markInline(/independent/i.test(e.role||'')?'neutral':'good')}</span><span><span class="ans__t">${esc(pid)} · ${esc(REFS(String(e.role||'role not stated')))}${e.severity_name?` · ${esc(e.severity_name)}`:''}</span>${e.why?`<span class="ans__s">${esc(cut(String(e.why).replace(/\s*\[(?:[CFH]\d+(?:\s*[–—-]\s*[CFH]?\d+)?(?:\s*[,;]\s*|\s+and\s+)?)+\]/g,''),140))}</span>`:''}</span></div></li>`).join('')}</ul>`:''}
     ${ids.length?`<div class="ans__lbl">Evidence for the relationship <span class="num muted">${ids.length}</span></div><ul class="ans__list">${ids.map(id=>item(id,markInline(ok.has(id)?'good':'neutral'),CX[id].title,'')).join('')}</ul>`:''}`};
   const sevBlock=()=>{const S=A.severity;if(A.subject?.kind==='joint')return '';if(!S||(S.assessed==null&&S.dynatrace==null))return '';
    const dt=S.dynatrace_name||'Not set',ch=S.change;
@@ -462,7 +462,7 @@ function leftTab(k){document.querySelectorAll('.itabs button[data-tab]').forEach
    const seal=!ids.length?null:ok.size===ids.length?['Confirmed by data','good']:ok.size?['Partly confirmed by data','warn']:['Confirmation pending','neutral'];
    const head=ch==='raise'||ch==='lower'||ch==='set'?`<b>${esc(S.assessed_name)}</b> <span class="muted">after the SRE Agent analysis · ${esc(dt)} by Dynatrace</span>`
      :ch==='keep'?`<b>${esc(dt)}</b> <span class="muted">by Dynatrace · kept after the SRE Agent analysis</span>`:`<b>${esc(dt)}</b> <span class="muted">by Dynatrace</span>`;
-   return `<div class="ans__lbl">Severity</div><p class="ans__p">${head}${seal?' '+st(seal[0],seal[1]):''}</p>${S.why?`<p class="ans__p muted">${esc(cut(String(S.why).replace(/\s*\[(?:[CF]\d+(?:\s*,\s*)?)+\]/g,'').replace(/\s+([,.;])/g,'$1'),220))}</p>`:''}${ids.length?`<ul class="ans__list">${ids.map(id=>item(id,markInline(ok.has(id)?'good':'neutral'),CX[id].title,'')).join('')}</ul>`:''}`};
+   return `<div class="ans__lbl">Severity</div><p class="ans__p">${head}${seal?' '+st(seal[0],seal[1]):''}</p>${S.why?`<p class="ans__p muted">${esc(cut(String(S.why).replace(/\s*\[(?:[CFH]\d+(?:\s*[–—-]\s*[CFH]?\d+)?(?:\s*[,;]\s*|\s+and\s+)?)+\]/g,'').replace(/\s+([,.;])/g,'$1'),220))}</p>`:''}${ids.length?`<ul class="ans__list">${ids.map(id=>item(id,markInline(ok.has(id)?'good':'neutral'),CX[id].title,'')).join('')}</ul>`:''}`};
   p.innerHTML=`<div class="ans">
    ${A.subject?.kind==='joint'?`<div class="ans__q muted">Asked: investigate together ${esc((A.subject.problems||[]).join(', '))} and say whether they are related.</div>${relBlock()}`:`<div class="ans__q muted">Asked: investigate the root cause of ${esc(A.problem)}.</div>`}
    <div class="ans__lbl">${A.subject?.kind==='joint'?'Main root cause':'Root cause'}</div>

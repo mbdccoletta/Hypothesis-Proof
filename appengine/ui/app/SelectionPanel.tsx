@@ -21,7 +21,7 @@ const MAX = 5;
 const COL = CONF_COLOR;
 const sig = (g: Ranked) => `${g.latest.name}|${g.latest.rootCause ? `rc:${g.latest.rootCause}` : [...(g.latest.affected ?? [])].sort().join(",")}`;
 const ent = (g: Ranked) => g.latest.rootCauseName || (g.latest.affectedNames ?? [])[0] || "";
-const clean = (x: unknown) => { const s = String(x ?? "").replace(/\s*\[(?:[CF]\d+(?:\s*,\s*)?)+\]/g, "").trim(); return s && s !== "undefined" ? s : ""; };
+const clean = (x: unknown) => { const s = String(x ?? "").replace(/\s*\[(?:[CFH]\d+(?:\s*[–—-]\s*[CFH]?\d+)?(?:\s*[,;]\s*|\s+and\s+)?)+\]/g, "").trim(); return s && s !== "undefined" ? s : ""; };
 
 export function SelectionPanel(props: { picked: Row[]; all: Row[]; runs: Run[]; canInvestigate: boolean; slotsFull: boolean;
   onInvestigate: (s: Subject) => Promise<void> | void; onOpenRun: (e8: string, tab?: string) => void; onDone: () => void }) {
